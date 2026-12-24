@@ -8,6 +8,8 @@ Roon Labs와 관계없는 비공식 확장입니다. Roon은 Roon Labs LLC의 �
 
 ## 스크린샷
 
+![Raycast 검색창 아래의 Roon 위젯. 제목, 악장, 아티스트, 앨범이 모두 보인다](media/widget.png)
+
 | Now Playing | Menu Bar Player |
 |---|---|
 | ![커버, 제목, 아티스트, 앨범, 존이 보이는 Now Playing 화면](media/now-playing.png) | ![다음 곡 목록을 펼친 메뉴 막대 플레이어](media/menu-bar.png) |
@@ -53,8 +55,6 @@ Roon Labs와 관계없는 비공식 확장입니다. Roon은 Roon Labs LLC의 �
 ## 위젯
 
 제목과 아티스트가 긴 클래식을 기준으로 만들었습니다. 앨범 아트와 재생바를 빼고 카드 전체 폭을 글자에 씁니다.
-
-![Raycast 첫 화면의 Roon 위젯. 일시정지 상태에서 제목, 아티스트, 앨범명이 세 줄로 보인다](media/widget.png)
 
 ### 표시
 

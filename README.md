@@ -8,6 +8,8 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 
 ## Screenshots
 
+![The Roon widget under the Raycast search bar, showing the title, movement, artists and album in full](media/widget.png)
+
 | Now Playing | Menu Bar Player |
 |---|---|
 | ![Now Playing with cover, title, artists, album and zone](media/now-playing.png) | ![The menu bar player with its Up Next submenu open](media/menu-bar.png) |
@@ -53,8 +55,6 @@ If several zones are empty, choose one before you start new music.
 ## Widget
 
 The widget is designed for classical music, where titles and artists are long. There is no cover art or progress bar, so the text gets the whole card.
-
-![The Roon widget on the Raycast root search, paused, showing title, artists and album on three lines](media/widget.png)
 
 ### Display
 

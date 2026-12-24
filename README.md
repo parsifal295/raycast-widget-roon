@@ -4,6 +4,8 @@
 
 Control [Roon](https://roon.app) from Raycast: find and play music, manage the queue, volume and zones, and see **what is playing** in a widget or the menu bar.
 
+This is an unofficial extension, not affiliated with or endorsed by Roon Labs. Roon is a trademark of Roon Labs LLC.
+
 ## Commands
 
 | Command | What it does |
@@ -22,7 +24,8 @@ Control [Roon](https://roon.app) from Raycast: find and play music, manage the q
 | Volume up, Volume Down, Toggle Mute, Set Volume | Applies to every output in the zone |
 | Connect to Roon | Authorize the extension, once |
 
-- In a list, `Enter` opens an artist or album and plays a track. `⌘K` shows the rest, such as adding to the queue or starting radio.
+- In a list, `Enter` opens an artist or album and plays a track. `⌘K` shows the rest.
+- For albums and tracks, `⌘⇧N` plays next, `⌘⇧A` adds to the queue and `⌘⇧R` starts radio.
 - `Play Now` on an artist or composer shuffles their music, because Roon offers no plain play there.
 - `Set Volume` uses the scale Roon shows for the zone, such as 0 to 100 or decibels.
 - Volume commands do not work on zones with a fixed volume.
@@ -106,6 +109,7 @@ The authorization token is saved in Raycast's LocalStorage.
 | `src/search.tsx`, `src/queue.tsx` and so on | One file per command |
 | `src/components/browser.tsx` | List view shared by search, library, playlists and radio |
 | `src/browse.ts` | Position in Roon's browse lists, and finding the play action |
+| `src/icons.ts` | Icons and covers in lists |
 | `src/run.ts` | Connects, runs one action and reports the result |
 | `src/connect.tsx` | Command for the first authorization |
 | `src/use-roon.ts` | Connection state for the views and the widget |

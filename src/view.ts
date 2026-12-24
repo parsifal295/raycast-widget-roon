@@ -18,6 +18,8 @@ export type Zone = {
   now_playing?: {
     image_key?: string;
     length?: number;
+    // The Roon library keeps this current on the same object, without a zone update.
+    seek_position?: number;
     three_line: { line1: string; line2?: string; line3?: string };
   };
 };
@@ -87,6 +89,7 @@ export const remaining = (last: LastSeen | undefined, now: number) => (last ? Ma
 export const targetZone = (zones: Zone[], preferred?: string) =>
   pickZone(zones, preferred) ?? (!preferred?.trim() && zones.length === 1 ? zones[0] : undefined);
 
+export const REPEAT_LABELS = { disabled: "Off", loop: "Queue", loop_one: "Track" };
 const REPEAT = ["disabled", "loop", "loop_one"] as const;
 export const nextRepeat = (loop: Settings["loop"]) => REPEAT[(REPEAT.indexOf(loop) + 1) % REPEAT.length];
 
@@ -106,4 +109,14 @@ export function checkVolume(output: Output, input: string): number {
 export function formatTime(seconds: number): string {
   const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds % 60)];
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+
+// Titles are plain text, so characters with a meaning in Markdown are escaped.
+export const escapeMarkdown = (text: string) => text.replace(/[\\`*_{}[\]()#+\-.!|<>~&$]/g, "\\$&");
+
+export function volumeLabel({ volume }: Output): string {
+  if (!volume) return "Fixed";
+  if (volume.is_muted) return "Muted";
+  if (volume.value === undefined) return "Up and down only";
+  return volume.type === "db" ? `${volume.value} dB` : String(volume.value);
 }

@@ -9,6 +9,7 @@ import {
   applyQueue,
   checkVolume,
   emptyState,
+  escapeMarkdown,
   formatTime,
   nextRepeat,
   pickZone,
@@ -16,6 +17,7 @@ import {
   shortTitle,
   splitTitle,
   targetZone,
+  volumeLabel,
   type Zone,
 } from "../src/view.ts";
 
@@ -200,6 +202,15 @@ test("filters by words, ignoring accents, with title starts first", () => {
   assert.deepEqual(find("batia lisa"), ["Lisa Batiashvili"]);
   assert.deepEqual(find("조성"), ["조성진"]);
   assert.equal(find(" ").length, 4);
+});
+
+test("shows titles as plain text and volume with its unit", () => {
+  assert.equal(escapeMarkdown("1. *Largo* [Live] #2"), "1\\. \\*Largo\\* \\[Live\\] \\#2");
+  const label = (volume?: object) => volumeLabel({ output_id: "1", display_name: "Amp", volume } as never);
+  assert.equal(label({ type: "db", value: -20 }), "-20 dB");
+  assert.equal(label({ type: "number", value: 28 }), "28");
+  assert.equal(label({ type: "number", value: 28, is_muted: true }), "Muted");
+  assert.equal(label(), "Fixed");
 });
 
 test("skips searches that were replaced while waiting", async () => {

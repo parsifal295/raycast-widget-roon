@@ -44,6 +44,12 @@
   },
   "commands": [
     {
+      "name": "now-playing",
+      "title": "Now Playing",
+      "description": "See the current track with its cover, full title and progress, and control it.",
+      "mode": "view"
+    },
+    {
       "name": "search",
       "title": "Search Roon",
       "description": "Search your library and streaming services, and play what you find.",

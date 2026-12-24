@@ -8,6 +8,7 @@ Raycast에서 [Roon](https://roon.app)을 조작하는 확장입니다. 음악�
 
 | 명령 | 하는 일 |
 |---|---|
+| Now Playing | 커버, 잘리지 않은 제목, 아티스트, 앨범, 진행 시간. 재생 조작은 모두 `⌘K`에 있음 |
 | Search Roon | 라이브러리와 스트리밍 서비스를 검색해서 재생 |
 | Browse Library | 앨범, 아티스트, 장르, 작곡가 등을 둘러보기 |
 | Play Playlist | 플레이리스트 재생 |

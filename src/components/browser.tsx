@@ -11,7 +11,21 @@ type Shared = { session: BrowseSession; imageUrl: Roon["imageUrl"]; zoneName: ()
 type Connected = { shared: Shared; isOffline: boolean };
 type Level = { list?: BrowseList; items: BrowseItem[] };
 
-const ICONS: Record<string, Icon> = { action: Icon.Play, action_list: Icon.Music, list: Icon.Folder };
+const ACTION_ICONS: Record<string, Icon> = {
+  "Add Next": Icon.PlusCircle,
+  Queue: Icon.List,
+  Shuffle: Icon.Shuffle,
+  "Start Radio": Icon.Livestream,
+};
+
+function iconFor(item: BrowseItem, list: BrowseList | undefined, imageUrl: Roon["imageUrl"]) {
+  if (item.image_key) return imageUrl(item.image_key);
+  if (item.hint === "list") return Icon.Folder;
+  if (item.hint === "action") return ACTION_ICONS[item.title] ?? Icon.Play;
+  if (/^Play (Album|Artist|Composer|Playlist|Genre|Work)$/.test(item.title)) return Icon.Play;
+  // Roon sends no picture for the tracks of an album, only for the album itself.
+  return list?.image_key ? imageUrl(list.image_key) : Icon.Music;
+}
 
 type BrowserProps = { hierarchy: Hierarchy; placeholder: string; initialText?: string };
 
@@ -198,7 +212,7 @@ function LevelView(props: {
           title={item.title}
           subtitle={item.subtitle ?? undefined}
           accessories={hasNoAlbums ? [{ text: "No albums in your library" }] : undefined}
-          icon={item.image_key ? shared!.imageUrl(item.image_key) : (ICONS[item.hint ?? ""] ?? Icon.Dot)}
+          icon={iconFor(item, list, shared!.imageUrl)}
           actions={item.item_key ? <ActionPanel>{actionsFor(item)}</ActionPanel> : undefined}
         />
       ))}

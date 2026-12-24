@@ -10,6 +10,7 @@ export type BrowseItem = {
 };
 export type BrowseList = {
   title: string;
+  image_key?: string | null;
   subtitle?: string | null;
   count: number;
   level: number;

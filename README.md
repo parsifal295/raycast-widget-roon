@@ -8,6 +8,7 @@ Control [Roon](https://roon.app) from Raycast: find and play music, manage the q
 
 | Command | What it does |
 |---|---|
+| Now Playing | Cover, full title, artists, album and progress, with all playback controls under `⌘K` |
 | Search Roon | Search your library and streaming services, and play what you find |
 | Browse Library | Browse albums, artists, genres, composers and more |
 | Play Playlist | Play one of your playlists |

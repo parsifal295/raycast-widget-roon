@@ -46,6 +46,7 @@ export default function MenuBar() {
       <MenuBarExtra.Section>
         {isConnected ? (
           <>
+            <MenuBarExtra.Item title="Now Playing" icon={Icon.Music} onAction={() => open("now-playing")} />
             <MenuBarExtra.Item title="Search Roon" icon={Icon.MagnifyingGlass} onAction={() => open("search")} />
             <MenuBarExtra.Item title="Show Queue" icon={Icon.List} onAction={() => open("queue")} />
             <MenuBarExtra.Item title="Select Zone" icon={Icon.Speaker} onAction={() => open("select-zone")} />

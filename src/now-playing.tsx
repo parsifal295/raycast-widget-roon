@@ -1,11 +1,9 @@
-import { Action, ActionPanel, Detail, Icon, launchCommand, LaunchType } from "@raycast/api";
+import { Action, ActionPanel, Detail, Icon } from "@raycast/api";
 import { useEffect, useState } from "react";
-import { showFailure } from "./run";
+import { open, showFailure } from "./run";
 import { connect, useRoon } from "./use-roon";
 import { escapeMarkdown, formatTime, nextRepeat, REPEAT_LABELS, splitTitle, volumeLabel } from "./view";
 import { adjustable, isMuted as isZoneMuted } from "./volume";
-
-const open = (name: string) => launchCommand({ name, type: LaunchType.UserInitiated });
 
 export default function NowPlaying() {
   const { roon, zone, isConnected, isLoading, empty } = useRoon();

@@ -24,8 +24,22 @@ type Address = { host: string; port: number };
 type State = { address?: Address };
 export type Store = { load: () => Promise<State>; save: (state: State) => void };
 
-const done = (send: (callback: (error: string | false) => void) => void) =>
-  new Promise<void>((resolve, reject) => send((error) => (error ? reject(new Error(error)) : resolve())));
+// Roon leaves some requests unanswered, and a connection that died silently answers none.
+const ANSWER_LIMIT = 5000;
+// Searches include the streaming services, which can take several seconds.
+const BROWSE_LIMIT = 20_000;
+
+function answer<T>(limit: number, send: (callback: (error: string | false, body?: T) => void) => void) {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Roon did not answer. Check Roon, then try again.")), limit);
+    send((error, body) => {
+      clearTimeout(timer);
+      if (error) reject(new Error(error));
+      else resolve(body as T);
+    });
+  });
+}
+const done = (send: (callback: (error: string | false) => void) => void) => answer<void>(ANSWER_LIMIT, send);
 
 type Api = Omit<Roon, "zones">;
 
@@ -60,25 +74,26 @@ function createApi(transport: RoonApiTransport, browser: RoonApiBrowse): Omit<Ap
         subscription.unsubscribe();
       };
     },
-    browse: (options) =>
-      new Promise((resolve, reject) =>
-        browser.browse(options, (error, body) => (error ? reject(new Error(error)) : resolve(body))),
-      ),
-    load: (options) =>
-      new Promise((resolve, reject) =>
-        browser.load(options, (error, body) => (error ? reject(new Error(error)) : resolve(body))),
-      ),
+    browse: (options) => answer(BROWSE_LIMIT, (cb) => browser.browse(options, cb)),
+    load: (options) => answer(BROWSE_LIMIT, (cb) => browser.load(options, cb)),
   };
 }
 
 // Roon keeps one connection per extension and drops the older one, while every Raycast command connects by itself.
 // The turn says which command may be connected, so that they do not keep dropping each other.
-export type Turn = { holder: () => string | undefined; hold: (id: string) => void; release: (id: string) => void };
+export type Holder = { id: string; isPolite: boolean; isConnected: boolean };
+export type Turn = { holder: () => Holder | undefined; hold: (holder: Holder) => void; release: (id: string) => void };
 export const QUEUE_LIMIT = 100;
 export const TURN_TTL = 3000;
 const TICK = 500;
-// Losing the turn to a quick command such as Next Track is over sooner than this, and is not reported.
-const GRACE = 2500;
+// Connecting again takes less than this, even when the first attempt fails, so a shorter loss is not reported.
+const GRACE = 4000;
+// How long a connection attempt may take before it starts over. Grows, in case the server is just slow.
+const PATIENCE = { first: 4000, step: 2000, most: 10_000 };
+// The part of it that is for discovery, once the last known address has not answered.
+const DISCOVERY = 2500;
+// How long Roon may take to register the extension, which includes waiting for the user to enable it.
+const APPROVAL = 30_000;
 
 type Options = {
   store: Store;
@@ -86,10 +101,15 @@ type Options = {
   // Waits for its turn instead of taking it. For the widget and background refreshes.
   polite?: boolean;
   onChange: (roon: Roon | undefined) => void;
+  // Called again and again while this command waits and the one whose turn it is has a connection.
+  onElsewhere?: () => void;
 };
 
-export async function connectRoon({ store, turn, polite, onChange }: Options): Promise<() => void> {
+export async function connectRoon(options: Options): Promise<() => void> {
+  const { store, turn, polite: isPolite = false, onChange, onElsewhere } = options;
   const id: string = randomUUID();
+  let isConnected = false;
+  let patience = PATIENCE.first;
   let closed = false;
   let closeSession: (() => void) | undefined;
   let api: Omit<Api, "imageUrl"> | undefined;
@@ -142,27 +162,40 @@ export async function connectRoon({ store, turn, polite, onChange }: Options): P
   };
   let address: Address | undefined;
 
+  const report = () => {
+    lost = undefined;
+    onChange(undefined);
+  };
+  // From here on requests wait for the next connection instead of going to the dead one.
+  const drop = () => {
+    if (api && !closed) lost ??= setTimeout(report, GRACE);
+    api = undefined;
+    isConnected = false;
+  };
   const leave = () => {
     closeSession?.();
     closeSession = undefined;
-    if (api && !closed) lost ??= setTimeout(report, GRACE);
-    api = undefined;
+    drop();
   };
-  // While another command is connected, Roon is reachable, so the last state stays up until that command ends.
-  const report = () => {
-    if (isTaken()) lost = setTimeout(report, GRACE);
-    else onChange(undefined);
+  const hold = () => turn.hold({ id, isPolite, isConnected });
+  const release = () => turn.release(id);
+  // What the user opened goes before a refresh in the background, also when both have been waiting.
+  const isTaken = () => {
+    const holder = turn.holder();
+    return !!holder && holder.id !== id && (isPolite || !holder.isPolite);
   };
-  const isTaken = () => ![undefined, id].includes(turn.holder());
 
   const enter = async () => {
-    turn.hold(id);
+    hold();
     // The library reads its state synchronously, so it is loaded up front.
     const state = await store.load();
     if (closed || isTaken()) return;
-    const session = openSession(state, store, {
+    // Another command may have come and gone in the meantime, and taken the entry with it.
+    hold();
+    const session = openSession(state, store, patience, {
       isTaken,
       onPaired: (next, nextAddress) => {
+        patience = PATIENCE.first;
         api = next;
         address = nextAddress;
         for (const wake of [...waiting]) wake();
@@ -172,31 +205,48 @@ export async function connectRoon({ store, turn, polite, onChange }: Options): P
         clearTimeout(lost);
         lost = undefined;
         onChange({ ...stable, zones });
+        if (isConnected) return;
+        isConnected = true;
+        if (!isTaken()) hold();
       },
       // The next tick connects again, if it is still this command's turn.
-      // Deferred, because the library is still going through its open requests at this point.
-      onLost: () => setImmediate(() => closeSession === session && leave()),
+      onLost: () => {
+        drop();
+        // Deferred, because the library is still going through its open requests at this point.
+        setImmediate(() => closeSession === session && leave());
+      },
     });
     closeSession = session;
+    patience = Math.min(patience + PATIENCE.step, PATIENCE.most);
   };
 
   let entering = false;
   const tick = async (force = false) => {
     if (closed || entering) return;
-    if (isTaken() && !force) return leave();
-    if (closeSession) return turn.hold(id);
+    if (isTaken() && !force) {
+      leave();
+      if (!turn.holder()?.isConnected) return;
+      // Roon is reachable, so the loss only counts from when this command may connect again.
+      lost ??= setTimeout(report, GRACE);
+      lost.refresh();
+      return onElsewhere?.();
+    }
+    if (closeSession) return hold();
     entering = true;
     await enter().finally(() => (entering = false));
   };
   const timer = setInterval(() => tick().catch(() => undefined), TICK);
-  await tick(!polite);
+  // Raycast ends commands without unmounting them, and the others would wait for the entry to expire.
+  process.once("exit", release);
+  await tick(!isPolite);
 
   return () => {
     closed = true;
     clearInterval(timer);
     clearTimeout(lost);
     leave();
-    turn.release(id);
+    process.off("exit", release);
+    release();
   };
 }
 
@@ -207,8 +257,10 @@ type SessionEvents = {
   onLost: () => void;
 };
 
-function openSession(state: State, store: Store, { isTaken, onPaired, onZones, onLost }: SessionEvents): () => void {
+function openSession(state: State, store: Store, patience: number, events: SessionEvents): () => void {
+  const { isTaken, onPaired, onZones, onLost } = events;
   let closed = false;
+  let isRegistering = false;
   const zones = new Map<string, Zone>();
 
   const roon = new RoonApi({
@@ -218,13 +270,28 @@ function openSession(state: State, store: Store, { isTaken, onPaired, onZones, o
     publisher: "parsifal295",
     email: "noreply@example.com",
     log_level: "none",
-    get_persisted_state: () => state,
+    get_persisted_state: () => {
+      // The library first asks for this right before it registers, and registering drops the other connection.
+      if (!isRegistering) {
+        isRegistering = true;
+        clearTimeout(fallback);
+        clearTimeout(giveUp);
+        // The first approval is left alone, because the entry in Roon's settings would come and go.
+        if (state.address) startOverIn(APPROVAL);
+        if (isTaken()) {
+          direct?.transport.close();
+          roon.disconnect_all();
+          onLost();
+        }
+      }
+      return state;
+    },
     set_persisted_state: (next: State) => {
       state = next;
       store.save(next);
     },
     core_paired: (core) => {
-      clearTimeout(fallback);
+      clearTimeout(giveUp);
       const { host, port } = core.moo.transport;
       if (state.address?.host !== host || state.address?.port !== port) {
         state = { ...state, address: { host, port } };
@@ -252,30 +319,41 @@ function openSession(state: State, store: Store, { isTaken, onPaired, onZones, o
   });
   roon.init_services({ required_services: [RoonApiTransport, RoonApiBrowse] });
 
-  // Discovery relies on a UDP packet that can get lost, with a retry only after 10 seconds,
-  // so the last address is tried first.
+  // Discovery relies on a UDP packet that can get lost, with a retry only after 10 seconds and later once a minute,
+  // so the last address is tried first, and again when nothing has come of it.
   let direct: Connection | undefined;
   let fallback: NodeJS.Timeout | undefined;
+  let giveUp: NodeJS.Timeout | undefined;
+  const startOverIn = (limit: number) => {
+    clearTimeout(giveUp);
+    giveUp = setTimeout(() => !closed && onLost(), limit);
+  };
   const discover = () => {
     if (closed || !direct) return;
     clearTimeout(fallback);
-    // Another command took over, so reconnecting now would only drop that one.
-    if (isTaken()) return onLost();
+    // The server was there a moment ago, or another command took over and reconnecting would only drop that one.
+    if (isRegistering || isTaken()) return onLost();
     const { transport } = direct;
     direct = undefined;
     transport.close();
     roon.start_discovery();
+    // An address that refuses at once may work again in a moment, for example while the Mac wakes up.
+    startOverIn(Math.max(DISCOVERY, patience - PATIENCE.first));
   };
   if (state.address) {
     direct = roon.ws_connect({ ...state.address, onclose: discover, onerror: discover });
-    fallback = setTimeout(discover, 1500);
+    // Leaves discovery the same time in every attempt.
+    fallback = setTimeout(discover, patience - DISCOVERY);
+    startOverIn(patience);
   } else {
     roon.start_discovery();
+    startOverIn(PATIENCE.most);
   }
 
   return () => {
     closed = true;
     clearTimeout(fallback);
+    clearTimeout(giveUp);
     direct?.transport.close();
     roon.stop_discovery();
     roon.disconnect_all();

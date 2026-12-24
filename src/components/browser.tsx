@@ -14,7 +14,7 @@ import {
 import { findCovers, type LibraryPictures, libraryPictures } from "../covers";
 import { ACTION_ICONS, iconFor, isService } from "../icons";
 import type { Roon } from "../roon";
-import { showFailure } from "../run";
+import { explain, showFailure } from "../run";
 import { useRoon } from "../use-roon";
 import { targetZone, type Zone } from "../view";
 import { NotConnected } from "./not-connected";
@@ -26,7 +26,7 @@ type Shared = {
   library: () => Promise<LibraryPictures>;
   zoneName: () => string | undefined;
 };
-type Connected = { shared: Shared; isOffline: boolean };
+type Connected = { shared: Shared; isOffline: boolean; isConnected: boolean };
 type Level = { list?: BrowseList; items: BrowseItem[] };
 
 // Roon's own names for what can be done with music besides playing it now.
@@ -42,7 +42,8 @@ type BrowserProps = { hierarchy: Hierarchy; placeholder: string; initialText?: s
 export function Browser({ hierarchy, placeholder, initialText, empty }: BrowserProps) {
   const { roon, preferred, isLoading } = useRoon();
   const zone = useRef<Zone | undefined>(undefined);
-  zone.current = roon && targetZone(roon.zones, preferred);
+  // Kept while the connection is lost, so that playing something then reports that and not a missing zone.
+  if (roon) zone.current = targetZone(roon.zones, preferred);
 
   const connected = useRef(false);
   connected.current ||= !!roon;
@@ -57,7 +58,11 @@ export function Browser({ hierarchy, placeholder, initialText, empty }: BrowserP
         session: new BrowseSession(roon, hierarchy, () => zone.current?.zone_id),
         imageUrl: roon.imageUrl,
         // Loaded once, and only when a list needs it.
-        library: () => (library ??= libraryPictures(roon)),
+        library: () =>
+          (library ??= libraryPictures(roon).catch((error) => {
+            library = undefined;
+            throw error;
+          })),
         zoneName: () => zone.current?.display_name,
       };
     },
@@ -68,11 +73,18 @@ export function Browser({ hierarchy, placeholder, initialText, empty }: BrowserP
   // The list is there before the connection, so that text typed right away is not lost.
   const isOffline = !shared && !isLoading;
   return hierarchy === "search" ? (
-    <Search shared={shared} isOffline={isOffline} placeholder={placeholder} initialText={initialText} />
+    <Search
+      shared={shared}
+      isOffline={isOffline}
+      isConnected={!!roon}
+      placeholder={placeholder}
+      initialText={initialText}
+    />
   ) : (
     <LevelView
       shared={shared}
       isOffline={isOffline}
+      isConnected={!!roon}
       placeholder={placeholder}
       empty={empty}
       load={({ session }) => session.root()}
@@ -105,6 +117,7 @@ function Search({ initialText = "", ...props }: Omit<BrowserProps, "hierarchy"> 
 function LevelView(props: {
   shared?: Shared;
   isOffline?: boolean;
+  isConnected?: boolean;
   isTyping?: boolean;
   placeholder?: string;
   title?: string;
@@ -114,24 +127,38 @@ function LevelView(props: {
   onQuery?: (text: string) => void;
   load: (shared: Shared, isStale: () => boolean) => Promise<Level>;
 }) {
-  const { shared, isOffline, isTyping, placeholder = "Filter", title, inService, empty, query, onQuery, load } = props;
+  const { shared, isOffline, isConnected, isTyping, placeholder = "Filter", title, inService, empty } = props;
+  const { query, onQuery, load } = props;
   const [level, setLevel] = useState<Level>({ items: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState("");
   const [visible, setVisible] = useState(PAGE);
   const failedFilter = useRef<string>(undefined);
+  const [failure, setFailure] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => setAttempt((count) => count + 1);
+
+  // A list that could not load while Roon was away loads as soon as it is back.
+  useEffect(() => {
+    if (isConnected && failure) retry();
+  }, [isConnected]);
 
   useEffect(() => {
     if (!shared) return;
     let stale = false;
     setIsLoading(true);
+    setFailure(undefined);
     load(shared, () => stale)
       .then(
         (next) => {
           if (!stale) setLevel(next);
         },
         (error) => {
-          if (!stale) showFailure(error);
+          if (stale) return;
+          // What was there belongs to an earlier search.
+          setLevel({ items: [] });
+          setFailure(explain(error));
+          showFailure(error);
         },
       )
       .finally(() => {
@@ -140,7 +167,7 @@ function LevelView(props: {
     return () => {
       stale = true;
     };
-  }, [shared, query]);
+  }, [shared, query, attempt]);
 
   const { list, items } = level;
   const [covers, setCovers] = useState(new Map<string, string>());
@@ -304,6 +331,17 @@ function LevelView(props: {
       ))}
       {isOffline ? (
         <NotConnected />
+      ) : failure && !isLoading && !isTyping ? (
+        <List.EmptyView
+          icon={Icon.Warning}
+          title="Could Not Load"
+          description={failure}
+          actions={
+            <ActionPanel>
+              <Action title="Try Again" icon={Icon.ArrowClockwise} onAction={retry} />
+            </ActionPanel>
+          }
+        />
       ) : (
         <List.EmptyView
           icon={Icon.MagnifyingGlass}

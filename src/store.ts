@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { environment, LocalStorage } from "@raycast/api";
-import { type Store, type Turn, TURN_TTL } from "./roon";
+import { type Holder, type Store, type Turn, TURN_TTL } from "./roon";
 import type { LastSeen } from "./view";
 
 const KEY = "roon-state";
@@ -29,17 +29,17 @@ const TURN_FILE = join(environment.supportPath, "turn.json");
 export const turn: Turn = {
   holder: () => {
     try {
-      const { id, at } = JSON.parse(readFileSync(TURN_FILE, "utf8"));
-      return Date.now() - at < TURN_TTL ? id : undefined;
+      const { at, ...holder }: Holder & { at: number } = JSON.parse(readFileSync(TURN_FILE, "utf8"));
+      return Date.now() - at < TURN_TTL ? holder : undefined;
     } catch {
       return undefined;
     }
   },
-  hold: (id) => {
+  hold: (holder) => {
     mkdirSync(environment.supportPath, { recursive: true });
-    writeFileSync(TURN_FILE, JSON.stringify({ id, at: Date.now() }));
+    writeFileSync(TURN_FILE, JSON.stringify({ ...holder, at: Date.now() }));
   },
   release: (id) => {
-    if (turn.holder() === id) rmSync(TURN_FILE, { force: true });
+    if (turn.holder()?.id === id) rmSync(TURN_FILE, { force: true });
   },
 };

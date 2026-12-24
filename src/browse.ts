@@ -47,6 +47,11 @@ const LARGE_PAGE = 1000;
 // Albums from streaming services name their artists as links such as "[[319098|Miles Davis]]".
 const withoutLinks = (text: string) => text.replace(/\[\[\d+\|(.*?)\]\]/g, "$1");
 
+// What the Roon library reports for requests that were open when the connection was replaced.
+const LOST = "NetworkError";
+// Enough for several shortcuts pressed during one search, since each of them takes the connection for a moment.
+const REPEATS = 10;
+
 // Roon keeps the browsing position on the server as a stack of levels. Raycast lets you go back without telling
 // Roon, so before opening an item the stack is popped to the level that item was loaded from.
 export class BrowseSession {
@@ -67,9 +72,21 @@ export class BrowseSession {
     this.zoneId = zoneId;
   }
 
-  // Requests share one position, so they must not overlap.
-  private inTurn<T>(task: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(task);
+  // Requests share one position, so they must not overlap. Roon keeps the position when the connection is replaced,
+  // so a task that was interrupted by that starts again.
+  private inTurn<T>(task: () => Promise<T>, mayRepeat = () => true): Promise<T> {
+    const run = async (repeats: number): Promise<T> => {
+      try {
+        return await task();
+      } catch (error) {
+        // Roon may have moved on all the same.
+        this.level = undefined;
+        const isLost = error instanceof Error && error.message === LOST;
+        if (!isLost || !repeats || !mayRepeat()) throw error;
+        return run(repeats - 1);
+      }
+    };
+    const result = this.queue.then(() => run(REPEATS));
     this.queue = result.catch(() => undefined);
     return result;
   }
@@ -159,20 +176,26 @@ export class BrowseSession {
   // Runs an action of a playable item, which Roon offers one or more levels below it: the main one, or the one
   // asked for and no other. Returns its name.
   play(item: BrowseItem, from: number, wanted?: string) {
-    return this.inTurn(async () => {
-      await this.popTo(from);
-      let next: BrowseItem | undefined = item;
-      for (let depth = 0; next && depth < 6; depth++) {
-        const { list, items } = await this.openWith({ item_key: next.item_key ?? undefined });
-        if (next.hint === "action") {
-          this.level = undefined;
-          return next.title;
+    // Repeating an action that Roon has already run would, for example, queue an album twice.
+    let isSent = false;
+    return this.inTurn(
+      async () => {
+        await this.popTo(from);
+        let next: BrowseItem | undefined = item;
+        for (let depth = 0; next && depth < 6; depth++) {
+          isSent = next.hint === "action";
+          const { list, items } = await this.openWith({ item_key: next.item_key ?? undefined });
+          if (next.hint === "action") {
+            this.level = undefined;
+            return next.title;
+          }
+          if (!list) break;
+          next = playAction(items, wanted);
         }
-        if (!list) break;
-        next = playAction(items, wanted);
-      }
-      throw new Error(wanted ? `Roon does not offer "${wanted}" here` : "Open this item and choose what to play");
-    });
+        throw new Error(wanted ? `Roon does not offer "${wanted}" here` : "Open this item and choose what to play");
+      },
+      () => !isSent,
+    );
   }
 
   private async openWith(options: Partial<BrowseOptions>) {
@@ -196,7 +219,7 @@ export async function playlistCovers(
   const covers = new Map<string, string>();
   for (const [index, item] of [...items, ...(await session.rest(list, items.length))].entries()) {
     if (isStale()) return;
-    const image = await session.cover(item, list.level);
+    const image = await session.cover(item, list.level).catch(() => undefined);
     if (image) covers.set(itemId(item), image);
     // In groups, because every report draws the list again.
     if (index % 10 === 9) onCovers(new Map(covers));

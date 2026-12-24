@@ -1,8 +1,8 @@
-import { environment, getPreferenceValues, Icon, launchCommand, LaunchType, MenuBarExtra } from "@raycast/api";
+import { environment, getPreferenceValues, Icon, LaunchType, MenuBarExtra } from "@raycast/api";
 import { setTimeout as delay } from "node:timers/promises";
 import { useEffect, useState } from "react";
 import { cover } from "./icons";
-import { showFailure } from "./run";
+import { open, showFailure } from "./run";
 import { saveZone } from "./store";
 import { connect, useRoon } from "./use-roon";
 import { cut, menuTitle, nextRepeat, type QueueItem, REPEAT_LABELS, shortTitle, splitTitle, volumeLabel } from "./view";
@@ -11,15 +11,14 @@ import { adjustable, isMuted } from "./volume";
 const SETTLE = 2500;
 const QUEUE_WAIT = 4000;
 const UP_NEXT = 10;
-const open = (name: string) => launchCommand({ name, type: LaunchType.UserInitiated });
 
 // A refresh in the background only has to keep the title current. Opening the menu starts a full run.
 const isBackground = environment.launchType === LaunchType.Background;
 
 export default function MenuBar() {
   // Unset right after an update, until Raycast has stored the default.
-  const { showTitle } = getPreferenceValues<{ showTitle?: boolean }>();
-  const { roon, zone, preferred, setPreferred, isLoading, empty } = useRoon({ polite: isBackground });
+  const { showTitle } = getPreferenceValues<Partial<Preferences.MenuBar>>();
+  const { roon, zone, preferred, setPreferred, isConnected, isLoading, empty } = useRoon({ polite: isBackground });
   const playing = zone?.now_playing;
   const track = playing?.three_line;
   const isPlaying = zone?.state === "playing";
@@ -42,6 +41,10 @@ export default function MenuBar() {
     };
   }, [hasQueue, zoneId]);
   const next = (hasQueue && queue?.slice(1, UP_NEXT + 1)) || [];
+  // Raycast mixes up the actions of items that look the same, so a repeated title gets its position.
+  const nextTitles = next
+    .map((item) => menuTitle(item.three_line.line1, 60))
+    .map((title, index, titles) => (titles.indexOf(title) < index ? `${index + 1}. ${title}` : title));
 
   const [isSending, setIsSending] = useState(false);
   // Raycast stops this command once nothing is loading, so it stays until Roon has reported the change.
@@ -73,7 +76,7 @@ export default function MenuBar() {
   return (
     <MenuBarExtra
       isLoading={isLoading || isSending || (hasQueue && !queue)}
-      icon={!roon && !isLoading && !track ? Icon.WifiDisabled : track && !isPlaying ? Icon.Pause : Icon.Music}
+      icon={!isConnected && !isLoading && !track ? Icon.WifiDisabled : track && !isPlaying ? Icon.Pause : Icon.Music}
       title={showTitle !== false && track ? menuTitle(track.line1) : undefined}
       tooltip={track ? [shortTitle(track.line1), track.line2].filter(Boolean).join("\n") : empty.title}
     >
@@ -120,10 +123,10 @@ export default function MenuBar() {
           <MenuBarExtra.Section>
             {next.length ? (
               <MenuBarExtra.Submenu title="Up Next" icon={Icon.BulletPoints}>
-                {next.map((item) => (
+                {next.map((item, index) => (
                   <MenuBarExtra.Item
                     key={item.queue_item_id}
-                    title={menuTitle(item.three_line.line1, 60)}
+                    title={nextTitles[index]}
                     subtitle={item.three_line.line2 && cut(item.three_line.line2, 30)}
                     icon={item.image_key ? cover(roon.imageUrl(item.image_key)) : Icon.Music}
                     onAction={run(() => roon.playFromHere(zone, item))}
@@ -200,7 +203,7 @@ export default function MenuBar() {
             </MenuBarExtra.Submenu>
             <MenuBarExtra.Item title="Search Roon" icon={Icon.MagnifyingGlass} onAction={() => open("search")} />
           </>
-        ) : isLoading ? null : (
+        ) : isLoading || isConnected ? null : (
           <MenuBarExtra.Item title="Connect to Roon" icon={Icon.Link} onAction={connect} />
         )}
       </MenuBarExtra.Section>

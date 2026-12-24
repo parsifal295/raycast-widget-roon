@@ -5,7 +5,16 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { type BrowseApi, type BrowseItem, type BrowseList, BrowseSession, filterItems, playAction, playlistCovers } from "../src/browse.ts";
+import {
+  type BrowseApi,
+  type BrowseItem,
+  type BrowseList,
+  BrowseSession,
+  filterItems,
+  playAction,
+  playlistCovers,
+} from "../src/browse.ts";
+import type { Holder } from "../src/roon.ts";
 import { findCovers, libraryPictures } from "../src/covers.ts";
 import {
   applyQueue,
@@ -428,35 +437,56 @@ test("gives every streaming service and its menus an icon", () => {
 });
 
 function bundleRoon() {
-  const bundle = join(tmpdir(), `roon-${process.pid}.cjs`);
+  const [stub, bundle] = ["dgram", "roon"].map((name) => join(tmpdir(), `${name}-${process.pid}.cjs`));
+  // Discovery would find a real Roon Core on the network, so its packets go nowhere here.
+  writeFileSync(
+    stub,
+    `exports.createSocket = () => {
+      const socket = new (require("node:events"))();
+      const nothing = () => {};
+      for (const name of ["send", "setBroadcast", "setMulticastTTL", "addMembership"]) socket[name] = nothing;
+      socket.bind = (options, ready) => setImmediate(ready);
+      socket.close = () => socket.emit("close");
+      return socket;
+    };`,
+  );
   execFileSync("node_modules/.bin/esbuild", [
     "src/roon.ts",
     "--bundle",
     "--platform=node",
     "--log-level=error",
+    `--alias:dgram=${stub}`,
     `--outfile=${bundle}`,
   ]);
   return require(bundle);
 }
 
 function makeTurn() {
-  let current: string | undefined;
+  let current: Holder | undefined;
   return {
     holder: () => current,
-    hold: (id: string) => (current = id),
-    release: (id: string) => current === id && (current = undefined),
+    hold: (holder: Holder) => (current = holder),
+    release: (id: string) => current?.id === id && (current = undefined),
   };
 }
 
 // A stand-in Roon Core: enough of the wire protocol to drive the real client library. Like the real one,
 // it ends the older connection with an empty message when the extension registers again.
-function fakeCore() {
+function fakeCore(port = 0) {
   const { WebSocketServer } = require("ws");
-  const server = new WebSocketServer({ port: 0 });
+  const server = new WebSocketServer({ port });
   const core = {
     server,
     controls: [] as string[],
+    searches: [] as string[],
     registrations: 0,
+    // How long the next connections take before they can register.
+    delays: [] as number[],
+    drop: () => registered.terminate(),
+    close: () => {
+      for (const client of server.clients) client.terminate();
+      server.close();
+    },
     push: (_: object) => {},
     address: { host: "127.0.0.1", port: server.address().port },
   };
@@ -471,7 +501,9 @@ function fakeCore() {
         const headers = `${id}\nContent-Length: ${Buffer.byteLength(json)}\nContent-Type: application/json`;
         socket.send(Buffer.from(`MOO/1 ${verb} ${status}\n${headers}\n\n${json}`));
       };
-      if (name.endsWith("/info")) reply("COMPLETE", "Success", { core_id: "core" });
+      if (name.endsWith("/info")) {
+        setTimeout(() => reply("COMPLETE", "Success", { core_id: "core" }), core.delays.shift() ?? 0);
+      }
       if (name.endsWith("/register")) {
         core.registrations++;
         if (registered && registered !== socket) registered.send(Buffer.alloc(0));
@@ -485,6 +517,15 @@ function fakeCore() {
       if (name.endsWith("/subscribe_zones")) {
         core.push = (body) => reply("CONTINUE", "Changed", body);
         reply("CONTINUE", "Subscribed", { zones: [zone("Desk", "playing", "first")] });
+      }
+      if (name.endsWith("/browse")) {
+        const { input } = JSON.parse(payload);
+        core.searches.push(input);
+        const list = { title: "Search", subtitle: input, level: 0, count: 1 };
+        setTimeout(() => socket.readyState === 1 && reply("COMPLETE", "Success", { action: "list", list }), 200);
+      }
+      if (name.endsWith("/load")) {
+        reply("COMPLETE", "Success", { items: [{ title: core.searches.at(-1), hint: "list" }], offset: 0, list: {} });
       }
       if (name.endsWith("/control")) {
         core.controls.push(JSON.parse(payload).control);
@@ -561,4 +602,119 @@ test("commands take turns on the single connection Roon allows", { timeout: 15_0
   list.stop();
   assert.equal(turn.holder(), undefined);
   core.server.close();
+});
+
+function start(core: ReturnType<typeof fakeCore>, turn: ReturnType<typeof makeTurn>, polite = false) {
+  const { connectRoon } = bundleRoon();
+  const command = { events: [] as boolean[], elsewhere: 0, roon: undefined as any, stop: () => {} };
+  const store = { load: async () => ({ address: core.address }), save: () => {} };
+  const onChange = (next: any) => {
+    command.roon = next ?? command.roon;
+    command.events.push(!!next);
+  };
+  const started = connectRoon({ store, turn, polite, onChange, onElsewhere: () => command.elsewhere++ });
+  return started.then((stop: () => void) => Object.assign(command, { stop })) as Promise<typeof command>;
+}
+
+test(
+  "a refresh learns that another command is connected instead of taking Roon for lost",
+  { timeout: 10_000 },
+  async () => {
+    const [core, turn] = [fakeCore(), makeTurn()];
+    const list = await start(core, turn);
+    await until(() => list.roon);
+    const refresh = await start(core, turn, true);
+    await pause(1200);
+    assert.ok(refresh.elsewhere > 0);
+    assert.deepEqual(refresh.events, []);
+    // Once the other command ends, the refresh connects by itself.
+    list.stop();
+    await until(() => refresh.roon);
+    refresh.stop();
+    core.close();
+  },
+);
+
+test("a refresh that is slow to connect does not drop the command opened after it", { timeout: 10_000 }, async () => {
+  const [core, turn] = [fakeCore(), makeTurn()];
+  core.delays = [400];
+  const refresh = await start(core, turn, true);
+  await pause(50);
+  const list = await start(core, turn);
+  await until(() => list.roon);
+  await pause(1000);
+  assert.equal(core.registrations, 1);
+  assert.deepEqual(refresh.events, []);
+  refresh.stop();
+  list.stop();
+  core.close();
+});
+
+test("searches survive a connection that is replaced under them", { timeout: 10_000 }, async () => {
+  const [core, turn] = [fakeCore(), makeTurn()];
+  const list = await start(core, turn);
+  await until(() => list.roon);
+  const session = new BrowseSession(list.roon, "search");
+  const found = Promise.all([session.root("first"), session.root("second")]);
+  await until(() => core.searches.length);
+  core.drop();
+  assert.deepEqual(
+    (await found).map(({ items }) => items[0].title),
+    ["first", "second"],
+  );
+  assert.deepEqual(core.searches, ["first", "first", "second"]);
+  assert.ok(list.events.every(Boolean));
+  list.stop();
+  core.close();
+});
+
+test("connects again soon after Roon has been restarted", { timeout: 15_000 }, async () => {
+  const [core, turn] = [fakeCore(), makeTurn()];
+  const list = await start(core, turn);
+  await until(() => list.roon);
+  core.close();
+  await pause(1500);
+  const restarted = fakeCore(core.address.port);
+  await until(() => restarted.registrations);
+  await until(() => list.events.at(-1));
+  await list.roon.control(list.roon.zones[0], "next");
+  assert.deepEqual(restarted.controls, ["next"]);
+  list.stop();
+  restarted.close();
+});
+
+test("repeats what was lost on the way to an action, but never the action", async () => {
+  const { api, played } = fakeBrowse();
+  const session = new BrowseSession(api, "browse");
+  const root = await session.root();
+  const { browse } = api;
+  let lose = 1;
+  api.browse = async (options) => {
+    if (lose-- === 1) throw new Error("NetworkError");
+    return browse(options);
+  };
+  assert.equal(await session.play(root.items[0], 0), "Play Now");
+  assert.equal(played.length, 1);
+
+  api.browse = async (options) => {
+    const result = await browse(options);
+    if (played.length === 2) throw new Error("NetworkError");
+    return result;
+  };
+  await assert.rejects(session.play(root.items[0], 0), /NetworkError/);
+  assert.equal(played.length, 2);
+});
+
+test("keeps a list usable after an answer that came too late", async () => {
+  const { api } = fakeBrowse();
+  const session = new BrowseSession(api, "browse");
+  const root = await session.root();
+  const { browse } = api;
+  api.browse = async (options) => {
+    await browse(options);
+    throw new Error("Roon did not answer");
+  };
+  await assert.rejects(session.open(root.items[0], 0), /did not answer/);
+  api.browse = browse;
+  assert.equal((await session.open(root.items[1], 0)).items[0].title, "Play B");
 });

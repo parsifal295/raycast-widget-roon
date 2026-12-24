@@ -19,7 +19,11 @@ export default function SelectZone() {
   const move = async (to: Zone) => {
     try {
       await roon!.transfer(current!, to);
-      if (preferred) await select(to.display_name);
+      if (preferred) {
+        await saveZone(to.display_name);
+        setPreferred(to.display_name);
+        // Roon reports the move a moment later, so refreshing the menu bar now would find the new zone empty.
+      }
       await showToast({ title: `Moved to ${to.display_name}` });
     } catch (error) {
       await showFailure(error);

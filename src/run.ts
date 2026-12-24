@@ -1,6 +1,6 @@
 import { launchCommand, LaunchType, showHUD, showToast, Toast } from "@raycast/api";
 import { connectRoon, type Roon } from "./roon";
-import { loadZone, store, turn } from "./store";
+import { loadZone, saveLast, store, turn } from "./store";
 import { pickZone, type Zone } from "./view";
 
 export async function withRoon<T>(task: (roon: Roon) => Promise<T>): Promise<T> {
@@ -9,10 +9,13 @@ export async function withRoon<T>(task: (roon: Roon) => Promise<T>): Promise<T> 
   try {
     const roon = await new Promise<Roon>((resolve, reject) => {
       timeout = setTimeout(() => reject(new Error("Not connected. Run Connect to Roon first.")), 8000);
-      connectRoon({ store, turn, onChange: (next) => next && resolve(next) }).then(
-        (stop) => (disconnect = stop),
-        reject,
-      );
+      const onChange = (next: Roon | undefined) => {
+        if (!next) return;
+        // Shown by a widget or menu bar player that is waiting for this command to finish.
+        saveLast({ zones: next.zones, at: Date.now() });
+        resolve(next);
+      };
+      connectRoon({ store, turn, onChange }).then((stop) => (disconnect = stop), reject);
     });
     return await task(roon);
   } finally {
@@ -24,6 +27,9 @@ export async function withRoon<T>(task: (roon: Roon) => Promise<T>): Promise<T> 
 // Shows a change in the menu bar at once. Raycast refuses this while the menu bar player is turned off, which is fine.
 export const refreshMenuBar = () =>
   launchCommand({ name: "menu-bar", type: LaunchType.Background }).catch(() => undefined);
+
+// Raycast refuses to open a command that the user has turned off.
+export const open = (name: string) => launchCommand({ name, type: LaunchType.UserInitiated }).catch(showFailure);
 
 // Runs a command on the current zone and reports the result it returns.
 export async function runOnZone(task: (roon: Roon, zone: Zone) => Promise<string>) {
@@ -41,17 +47,26 @@ export async function runOnZone(task: (roon: Roon, zone: Zone) => Promise<string
   }
 }
 
+const EXPLANATIONS: Record<string, string> = {
+  // Roon may or may not have done what was asked, so this is not repeated for the user.
+  NetworkError: "The connection was interrupted. Check Roon, then try again.",
+  InvalidItemKey: "This list is out of date. Go back or search again.",
+  // Roon has restarted and forgotten what was open.
+  SessionNotFound: "This list is out of date. Close this command and open it again.",
+};
+export const explain = (error: unknown) => {
+  const reason = error instanceof Error ? error.message : String(error);
+  return EXPLANATIONS[reason] ?? reason;
+};
+
 export const showFailure = (error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = explain(error);
   return showToast({
     style: Toast.Style.Failure,
     title: "Roon",
     message,
     primaryAction: message.startsWith("Not connected")
-      ? {
-          title: "Connect to Roon",
-          onAction: () => launchCommand({ name: "connect", type: LaunchType.UserInitiated }),
-        }
+      ? { title: "Connect to Roon", onAction: () => open("connect") }
       : undefined,
   });
 };

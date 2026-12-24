@@ -3,7 +3,7 @@ import { runOnZone } from "./run";
 import { checkVolume } from "./view";
 import { adjustable } from "./volume";
 
-export default ({ arguments: { level } }: LaunchProps<{ arguments: { level: string } }>) =>
+export default ({ arguments: { level } }: LaunchProps<{ arguments: Arguments.SetVolume }>) =>
   runOnZone(async (roon, zone) => {
     // Every output is checked first, so a group is never left half changed.
     const changes = adjustable(zone).map((output) => ({ output, value: checkVolume(output, level) }));

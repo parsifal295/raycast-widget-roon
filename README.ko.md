@@ -1,0 +1,105 @@
+# Roon Widget for Raycast
+
+[English](README.md) | **한국어**
+
+Raycast 첫 화면에서 **Roon이 지금 재생 중인 곡**을 보고 조작하는 위젯입니다.
+
+제목과 아티스트가 긴 클래식을 기준으로 만들었습니다. 앨범 아트와 재생바를 빼고 카드 전체 폭을 글자에 씁니다.
+
+![Raycast 첫 화면의 Roon 위젯. 일시정지 상태에서 제목, 아티스트, 앨범명이 세 줄로 보인다](media/widget.png)
+
+## 하는 일
+
+### 표시
+
+| 줄 | 내용 |
+|---|---|
+| 1 | 재생/정지 아이콘, 작품명 또는 곡 제목, 회색 악장명 |
+| 2 | 아티스트 (연주자, 악단, 작곡가), 회색 |
+| 3 | 앨범명, 회색 |
+
+- 카드 폭을 넘는 글자는 `…`로 잘립니다.
+- `작품: 작곡가: 작품: 악장`처럼 작품명이 반복되는 제목은 작품과 악장만 남겨서 악장이 덜 잘리게 합니다.
+- 재생 중인 곡이 바뀌면 카드가 따라 바뀝니다. Raycast가 닫혀 있을 때는 1분마다 갱신합니다.
+- 연결이 끊기면 마지막 곡을 최대 5분 동안 연결 끊김 아이콘과 함께 보여주고, 그 뒤에는 `Not connected to Roon`을 보여줍니다.
+- 재생 중인 곡이 없으면 `Nothing playing`을 보여줍니다.
+
+### 조작
+
+| 동작 | 방법 |
+|---|---|
+| 재생/정지 | 카드 클릭 또는 `Enter` |
+| 이전 곡 | `⌥←` |
+| 다음 곡 | `⌥→` |
+
+### 어느 존을 보여주나
+
+설정의 `Zone`이 비어 있으면 재생 중인 존을 고르고, 없으면 곡이 올라와 있는 첫 번째 존을 고릅니다.
+`Zone`에 이름을 넣으면 그 존만 보여줍니다. 그 존이 없어도 다른 존으로 바꾸지 않으므로, 다른 방의 음악을 실수로 조작하지 않습니다.
+이름이 맞는 존이 없으면 카드에 알려주고, 쓸 수 있는 존 이름을 보여줍니다.
+
+## 설치
+
+필요한 것:
+
+- macOS와 위젯을 지원하는 Raycast (2.18.1에서 확인)
+- 같은 네트워크에서 실행 중인 Roon 서버
+- Node.js 22 이상
+
+```sh
+npm install
+npm run dev
+```
+
+`npm run dev`가 확장을 Raycast에 등록합니다. 등록한 뒤에는 종료해도 남아 있습니다.
+
+## 처음 한 번: Roon 승인
+
+설치를 마쳤으면 위젯이 Roon 서버를 조작할 수 있게 한 번 승인해야 합니다.
+
+1. Raycast에서 `Connect to Roon` 명령을 실행합니다. `Waiting for Roon` 알림이 뜨고 3분 동안 승인을 기다립니다.
+2. 그 사이에 Roon에서 왼쪽 위 **톱니바퀴(Settings) > Extensions**로 갑니다.
+3. **Discovered Roon extensions** 아래의 `Raycast Roon Widget` 옆 **Enable**을 누릅니다.
+
+   ![Roon 설정의 Extensions 화면. Raycast Roon Widget 옆에 Enable 버튼이 있다](media/roon-enable.png)
+
+4. Raycast에 `Connected to Roon`이 뜨면 연결이 끝난 것입니다.
+5. Raycast의 `Manage Widgets`에서 `Roon` 위젯을 추가하고 가장 넓게 늘립니다.
+
+### 목록에 안 보일 때
+
+- `No extensions discovered`라고 나오면 `Connect to Roon`이 실행 중이 아닌 것입니다. 다시 실행한 뒤 확인합니다.
+- Raycast를 실행하는 맥과 Roon 서버가 같은 네트워크에 있어야 합니다.
+- 승인을 취소하려면 같은 화면의 **Authorizations > View**에서 지웁니다.
+
+위젯은 Raycast가 닫히면 몇 초 뒤 멈추기 때문에, Roon으로 화면을 옮겨 승인할 수 있도록 별도 명령을 둡니다.
+승인 토큰은 Raycast의 LocalStorage에 저장됩니다.
+
+## 구조
+
+| 파일 | 역할 |
+|---|---|
+| `src/widgets/now-playing.tsx` | 위젯 화면과 단축키 |
+| `src/connect.tsx` | 최초 승인용 명령 |
+| `src/use-roon.ts` | 위젯의 연결 상태 |
+| `src/roon.ts` | Roon 서버 탐색, 연결, 존 구독, 재생 제어 |
+| `src/view.ts` | 존 선택과 제목 줄이기 |
+| `src/store.ts` | 승인 토큰 저장 |
+
+Roon 통신에는 Roon Labs의 [node-roon-api](https://github.com/RoonLabs/node-roon-api)와
+[node-roon-api-transport](https://github.com/RoonLabs/node-roon-api-transport)를 씁니다.
+
+## 개발
+
+```sh
+npm test       # 타입 검사와 테스트
+npm run build  # 빌드
+```
+
+테스트는 가짜 Roon 서버를 띄워 승인, 곡 변경, 재생 제어를 확인합니다. 실제 Roon 서버는 필요 없습니다.
+
+## 한계
+
+- Raycast 위젯은 정해진 템플릿만 쓸 수 있어 글꼴, 줄 수, 아이콘 크기를 바꿀 수 없습니다.
+- 앨범 아트를 크게 보여주는 템플릿은 글자 폭이 카드의 40%로 제한되어 쓰지 않았습니다.
+- 다음 곡은 표시하지 않습니다. Roon이 여러 악장의 작품을 대기열 한 항목으로 알려주는 경우가 있어 다음 악장을 알 수 없었습니다.

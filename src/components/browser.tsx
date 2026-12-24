@@ -107,7 +107,7 @@ function LevelView(props: {
   onQuery?: (text: string) => void;
   load: (shared: Shared, isStale: () => boolean) => Promise<Level>;
 }) {
-  const { shared, isOffline, isTyping, placeholder, title, inService, empty, query, onQuery, load } = props;
+  const { shared, isOffline, isTyping, placeholder = "Filter", title, inService, empty, query, onQuery, load } = props;
   const [level, setLevel] = useState<Level>({ items: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState("");

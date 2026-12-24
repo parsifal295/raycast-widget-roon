@@ -61,7 +61,6 @@ export default function NowPlaying() {
   return (
     <Detail
       isLoading={isLoading}
-      navigationTitle={zone.display_name}
       markdown={markdown.filter(Boolean).join("\n\n")}
       metadata={
         <Detail.Metadata>
@@ -70,6 +69,7 @@ export default function NowPlaying() {
             text={progress.map(formatTime).join(" / ")}
             icon={!isConnected ? Icon.WifiDisabled : isPlaying ? Icon.Play : Icon.Pause}
           />
+          <Detail.Metadata.Label title="Zone" text={zone.display_name} />
           <Detail.Metadata.Label title="Volume" text={outputs.map(volumeLabel).join(", ")} />
           <Detail.Metadata.Label title="Shuffle" text={shuffle ? "On" : "Off"} />
           <Detail.Metadata.Label title="Repeat" text={REPEAT_LABELS[loop]} />

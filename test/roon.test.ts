@@ -194,6 +194,25 @@ test("gives a playlist the cover of its first track that has one", async () => {
   assert.deepEqual([...covers], [["Jazz\nTracks", "blue"]]);
 });
 
+test("shows names instead of Roon's link codes", async () => {
+  const items = [
+    { title: "[[12|Bitches Brew]]", subtitle: "[[319098|Miles Davis]] / [[7|Gil Evans]]", hint: "list", item_key: "1" },
+    { title: "Live [[Mono]]", subtitle: null, hint: "list", item_key: "2" },
+  ];
+  const list = { title: "Albums", count: 2, level: 0 };
+  const session = new BrowseSession(
+    { browse: async () => ({ action: "list", list }), load: async () => ({ items, offset: 0, list }) },
+    "search",
+  );
+  assert.deepEqual(
+    (await session.root("miles")).items.map(({ title, subtitle }) => [title, subtitle]),
+    [
+      ["Bitches Brew", "Miles Davis / Gil Evans"],
+      ["Live [[Mono]]", null],
+    ],
+  );
+});
+
 test("filters a long list in full, not only its first page", async () => {
   const titles = Array.from({ length: 2428 }, (_, i) => (i === 2240 ? "LiSA" : `Artist ${i}`));
   const all = titles.map((title) => ({ title, hint: "list", item_key: title }));

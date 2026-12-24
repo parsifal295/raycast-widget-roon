@@ -44,6 +44,9 @@ export const PAGE = 100;
 // Roon answers 1000 items within milliseconds, but gave no answer to a request for 5000.
 const LARGE_PAGE = 1000;
 
+// Albums from streaming services name their artists as links such as "[[319098|Miles Davis]]".
+const withoutLinks = (text: string) => text.replace(/\[\[\d+\|(.*?)\]\]/g, "$1");
+
 // Roon keeps the browsing position on the server as a stack of levels. Raycast lets you go back without telling
 // Roon, so before opening an item the stack is popped to the level that item was loaded from.
 export class BrowseSession {
@@ -90,7 +93,12 @@ export class BrowseSession {
 
   private async page(level: number, offset: number, count = PAGE) {
     const options = { hierarchy: this.hierarchy, multi_session_key: this.key, level, offset, count };
-    return (await this.api.load(options)).items;
+    const { items } = await this.api.load(options);
+    return items.map((item) => ({
+      ...item,
+      title: withoutLinks(item.title),
+      ...(item.subtitle && { subtitle: withoutLinks(item.subtitle) }),
+    }));
   }
 
   // A request that is outdated by the time its turn comes is not sent.

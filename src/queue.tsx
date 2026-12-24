@@ -49,17 +49,17 @@ export default function Queue() {
   };
 
   return (
-    <List
-      searchBarPlaceholder="Filter by title, artist or album"
-      isLoading={isLoading || (!!roon && !!zone && !queue)}
-      navigationTitle={zone?.display_name}
-    >
+    <List searchBarPlaceholder="Filter by title, artist or album" isLoading={isLoading || (!!roon && !!zone && !queue)}>
       {!roon && !isLoading ? (
         <NotConnected />
       ) : (
         <List.EmptyView icon={Icon.Music} title={current ? "Nothing Found" : empty.title} />
       )}
-      {current ? <List.Section title="Now Playing">{row(current)}</List.Section> : null}
+      {current ? (
+        <List.Section title="Now Playing" subtitle={zone?.display_name}>
+          {row(current)}
+        </List.Section>
+      ) : null}
       {next.length ? (
         <List.Section title="Up Next" subtitle={`${next.length}${isCut ? "+" : ""}`}>
           {next.map(row)}

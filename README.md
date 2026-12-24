@@ -64,20 +64,10 @@ The widget is designed for classical music, where titles and artists are long. T
 | Previous track | `⌥←` |
 | Next track | `⌥→` |
 
-## Installation
-
-Requirements:
+## Requirements
 
 - macOS and a Raycast version with widget support (tested on 2.18.1)
 - A Roon Server running on the same network
-- Node.js 22 or later
-
-```sh
-npm install
-npm run dev
-```
-
-`npm run dev` adds the extension to Raycast. It stays there after you stop the command.
 
 ## First run: authorize in Roon
 
@@ -123,7 +113,11 @@ Communication with Roon uses Roon Labs' [node-roon-api](https://github.com/RoonL
 
 ## Development
 
+You need Node.js 22 or later.
+
 ```sh
+npm install
+npm run dev    # adds the extension to Raycast, where it stays after you stop the command
 npm test       # type check and tests
 npm run build  # build
 ```

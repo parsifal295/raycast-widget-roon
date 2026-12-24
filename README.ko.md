@@ -64,20 +64,10 @@ Roon Labs와 관계없는 비공식 확장입니다. Roon은 Roon Labs LLC의 �
 | 이전 곡 | `⌥←` |
 | 다음 곡 | `⌥→` |
 
-## 설치
-
-필요한 것:
+## 필요한 것
 
 - macOS와 위젯을 지원하는 Raycast (2.18.1에서 확인)
 - 같은 네트워크에서 실행 중인 Roon 서버
-- Node.js 22 이상
-
-```sh
-npm install
-npm run dev
-```
-
-`npm run dev`가 확장을 Raycast에 등록합니다. 등록한 뒤에는 종료해도 남아 있습니다.
 
 ## 처음 한 번: Roon 승인
 
@@ -123,7 +113,11 @@ Roon 통신에는 Roon Labs의 [node-roon-api](https://github.com/RoonLabs/node-
 
 ## 개발
 
+Node.js 22 이상이 필요합니다.
+
 ```sh
+npm install
+npm run dev    # Raycast에 확장 등록. 종료해도 남아 있음
 npm test       # 타입 검사와 테스트
 npm run build  # 빌드
 ```

@@ -27,9 +27,14 @@ export default function SelectZone() {
   };
   const selected = [{ icon: Icon.Checkmark, tooltip: "Selected" }];
 
-  if (!roon) return <List isLoading={isLoading}>{isLoading ? null : <NotConnected />}</List>;
+  if (!roon)
+    return (
+      <List isLoading={isLoading} searchBarPlaceholder="Filter zones">
+        {isLoading ? null : <NotConnected />}
+      </List>
+    );
   return (
-    <List>
+    <List searchBarPlaceholder="Filter zones">
       <List.Item
         title="Automatic"
         subtitle="Follow the zone that is playing"

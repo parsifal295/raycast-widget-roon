@@ -1,7 +1,7 @@
 import { Action, ActionPanel, Icon, type Keyboard, List, showToast, Toast } from "@raycast/api";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type BrowseItem, type BrowseList, BrowseSession, filterItems, type Hierarchy, PAGE } from "../browse";
-import { ACTION_ICONS, iconFor } from "../icons";
+import { ACTION_ICONS, iconFor, isService } from "../icons";
 import type { Roon } from "../roon";
 import { showFailure } from "../run";
 import { useRoon } from "../use-roon";
@@ -85,12 +85,13 @@ function LevelView(props: {
   isTyping?: boolean;
   placeholder?: string;
   title?: string;
+  inService?: boolean;
   empty?: Empty;
   query?: string;
   onQuery?: (text: string) => void;
   load: (shared: Shared, isStale: () => boolean) => Promise<Level>;
 }) {
-  const { shared, isOffline, isTyping, placeholder, title, empty, query, onQuery, load } = props;
+  const { shared, isOffline, isTyping, placeholder, title, inService, empty, query, onQuery, load } = props;
   const [level, setLevel] = useState<Level>({ items: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState("");
@@ -170,7 +171,12 @@ function LevelView(props: {
         title={item.hint === "action_list" ? "Show Options" : "Open"}
         icon={item.hint === "action_list" ? Icon.CircleEllipsis : Icon.ArrowRight}
         target={
-          <LevelView shared={shared} title={item.title} load={({ session }) => session.open(item, list!.level)} />
+          <LevelView
+            shared={shared}
+            title={item.title}
+            inService={inService || isService(item)}
+            load={({ session }) => session.open(item, list!.level)}
+          />
         }
       />
     );
@@ -227,7 +233,7 @@ function LevelView(props: {
           title={item.title}
           subtitle={item.subtitle ?? undefined}
           accessories={hasNoAlbums ? [{ text: "No albums in your library" }] : undefined}
-          icon={iconFor(item, list, shared!.imageUrl)}
+          icon={iconFor(item, list, shared!.imageUrl, inService)}
           actions={item.item_key ? <ActionPanel>{actionsFor(item)}</ActionPanel> : undefined}
         />
       ))}

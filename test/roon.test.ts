@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -269,6 +270,37 @@ test("never picks an unrelated item to play", () => {
   assert.equal(playAction([item("Shuffle", "action"), item("Play Now", "action")])?.title, "Play Now");
   assert.equal(playAction([item("Shuffle", "action"), item("Start Radio", "action")])?.title, "Shuffle");
   assert.equal(playAction([item("Some Song", "action_list"), item("Play That Song", "action_list")]), undefined);
+});
+
+function bundleIcons() {
+  const [stub, bundle] = ["raycast", "icons"].map((name) => join(tmpdir(), `${name}-${process.pid}.cjs`));
+  // Raycast's icons only exist inside Raycast, so each one stands for its own name here.
+  writeFileSync(stub, "exports.Icon = new Proxy({}, { get: (_, name) => name }); exports.Image = { Mask: {} };");
+  execFileSync("node_modules/.bin/esbuild", [
+    "src/icons.ts",
+    "--bundle",
+    "--platform=node",
+    "--log-level=error",
+    `--alias:@raycast/api=${stub}`,
+    `--outfile=${bundle}`,
+  ]);
+  return require(bundle);
+}
+
+test("gives every streaming service and its menus an icon", () => {
+  const { iconFor, isService } = bundleIcons();
+  const entry = (title: string, image_key?: string) => ({ title, hint: "list", item_key: "1", image_key });
+  const icon = (title: string, parent: string, inService = false) =>
+    iconFor(entry(title), { title: parent, count: 1, level: 0 }, String, inService);
+  for (const name of ["Qobuz", "TIDAL", "Tidal", "KKBOX"]) {
+    assert.equal(icon(name, "Explore"), "Cloud");
+    assert.ok(isService(entry(name)));
+  }
+  assert.equal(isService(entry("Tidal", "cover")), false);
+  assert.equal(icon("New Releases", "Discover", true), "Cloud");
+  assert.equal(icon("Playlists", "Discover", true), "BulletPoints");
+  assert.equal(icon("Dropbox", "Explore"), "Folder");
+  assert.equal(icon("constructor", "Explore"), "Folder");
 });
 
 function bundleRoon() {

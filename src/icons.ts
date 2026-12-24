@@ -8,23 +8,27 @@ export const ACTION_ICONS: Record<string, Icon> = {
   "Start Radio": Icon.Livestream,
 };
 
+const SERVICES = ["qobuz", "tidal", "kkbox"];
 // Roon's names for its categories. Each icon stands for the category and for entries in it without a picture.
-const CATEGORY_ICONS: Record<string, Icon> = {
-  Library: Icon.Headphones,
-  Artists: Icon.Microphone,
-  Albums: Icon.Cd,
-  Tracks: Icon.Music,
-  Composers: Icon.Person,
-  Compositions: Icon.Book,
-  Works: Icon.Book,
-  Genres: Icon.Hashtag,
-  Tags: Icon.Tag,
-  Playlists: Icon.BulletPoints,
-  "My Live Radio": Icon.Livestream,
-  Qobuz: Icon.Cloud,
-  TIDAL: Icon.Cloud,
-};
-const PEOPLE = ["Artists", "Composers"];
+const CATEGORY_ICONS = new Map<string, Icon>([
+  ["library", Icon.Headphones],
+  ["artists", Icon.Microphone],
+  ["albums", Icon.Cd],
+  ["tracks", Icon.Music],
+  ["composers", Icon.Person],
+  ["compositions", Icon.Book],
+  ["works", Icon.Book],
+  ["genres", Icon.Hashtag],
+  ["tags", Icon.Tag],
+  ["playlists", Icon.BulletPoints],
+  ["my live radio", Icon.Livestream],
+  ...SERVICES.map((name): [string, Icon] => [name, Icon.Cloud]),
+]);
+const PEOPLE = ["artists", "composers"];
+
+// A streaming service in the library menu. An album or artist with such a name has a picture.
+export const isService = (item: BrowseItem) =>
+  item.hint === "list" && !item.image_key && SERVICES.includes(item.title.toLowerCase());
 
 export const cover = (
   source: string,
@@ -40,17 +44,20 @@ export function iconFor(
   item: BrowseItem,
   list: BrowseList | undefined,
   imageUrl: (key: string) => string,
+  inService = false,
 ): Image.ImageLike {
-  const parent = list?.title ?? "";
-  const category = CATEGORY_ICONS[parent];
+  const parent = list?.title.toLowerCase() ?? "";
+  const category = CATEGORY_ICONS.get(parent);
   if (item.image_key) {
     return cover(imageUrl(item.image_key), category, PEOPLE.includes(parent) ? Image.Mask.Circle : undefined);
   }
   if (/^Play (Album|Artist|Composer|Playlist|Genre|Work)$/.test(item.title)) return Icon.Play;
   if (item.hint === "action") return ACTION_ICONS[item.title] ?? category ?? Icon.Play;
-  // "Library" lists categories, so there the entry's own name says more.
-  if (item.hint === "list")
-    return CATEGORY_ICONS[item.title] ?? (parent === "Library" ? undefined : category) ?? Icon.Folder;
+  if (item.hint === "list") {
+    // "Library" lists categories, so there the entry's own name says more.
+    const inherited = parent === "library" ? undefined : category;
+    return CATEGORY_ICONS.get(item.title.toLowerCase()) ?? inherited ?? (inService ? Icon.Cloud : Icon.Folder);
+  }
   // Roon sends no picture for the tracks of an album, only for the album itself.
   return list?.image_key ? cover(imageUrl(list.image_key)) : Icon.Music;
 }

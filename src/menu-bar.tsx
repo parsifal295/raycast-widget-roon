@@ -34,7 +34,7 @@ export default function MenuBar() {
   return (
     <MenuBarExtra
       isLoading={isLoading || isSending}
-      icon={isPlaying ? Icon.Music : Icon.Pause}
+      icon={!isConnected && !isLoading ? Icon.WifiDisabled : track && !isPlaying ? Icon.Pause : Icon.Music}
       title={title.length > MAX ? `${title.slice(0, MAX - 1)}…` : title}
       tooltip={title || empty.title}
     >
@@ -63,7 +63,7 @@ export default function MenuBar() {
           <>
             <MenuBarExtra.Item title="Now Playing" icon={Icon.Music} onAction={() => open("now-playing")} />
             <MenuBarExtra.Item title="Search Roon" icon={Icon.MagnifyingGlass} onAction={() => open("search")} />
-            <MenuBarExtra.Item title="Show Queue" icon={Icon.List} onAction={() => open("queue")} />
+            <MenuBarExtra.Item title="Show Queue" icon={Icon.BulletPoints} onAction={() => open("queue")} />
             <MenuBarExtra.Item title="Select Zone" icon={Icon.Speaker} onAction={() => open("select-zone")} />
           </>
         ) : (

@@ -1,7 +1,9 @@
 import { Action, ActionPanel, Icon, List } from "@raycast/api";
 import { useEffect, useState } from "react";
 import { NotConnected } from "./components/not-connected";
+import { cover } from "./icons";
 import { showFailure } from "./run";
+import { QUEUE_LIMIT } from "./roon";
 import { useRoon } from "./use-roon";
 import { formatTime, type QueueItem } from "./view";
 
@@ -15,32 +17,54 @@ export default function Queue() {
     if (roon && zoneId) return roon.watchQueue(zoneId, setQueue);
   }, [isConnected, zoneId]);
 
+  const [current, ...next] = (roon && zone && queue) || [];
+  const isCut = !!queue && queue.length >= QUEUE_LIMIT;
+  const row = (item: QueueItem) => {
+    const { line1, line2, line3 } = item.three_line;
+    return (
+      <List.Item
+        key={item.queue_item_id}
+        title={line1}
+        subtitle={line2}
+        // Raycast filters by title only, unless told otherwise.
+        keywords={`${line2 ?? ""} ${line3 ?? ""}`.split(/[\s/]+/).filter(Boolean)}
+        icon={item.image_key ? cover(roon!.imageUrl(item.image_key)) : Icon.Music}
+        accessories={item.length ? [{ text: formatTime(item.length) }] : []}
+        actions={
+          <ActionPanel>
+            <Action
+              title="Play from Here"
+              icon={Icon.Play}
+              onAction={() => roon!.playFromHere(zone!, item).catch(showFailure)}
+            />
+            <Action.CopyToClipboard
+              title="Copy Track Information"
+              content={[line1, line2, line3].filter(Boolean).join("\n")}
+              shortcut={{ modifiers: ["cmd"], key: "c" }}
+            />
+          </ActionPanel>
+        }
+      />
+    );
+  };
+
   return (
-    <List isLoading={isLoading || (!!roon && !!zone && !queue)} navigationTitle={zone?.display_name}>
-      {!roon && !isLoading ? <NotConnected /> : <List.EmptyView icon={Icon.Music} title={empty.title} />}
-      {roon &&
-        zone &&
-        queue?.map((item, index) => (
-          <List.Item
-            key={item.queue_item_id}
-            title={item.three_line.line1}
-            subtitle={item.three_line.line2}
-            icon={item.image_key ? roon.imageUrl(item.image_key) : Icon.Music}
-            accessories={[
-              ...(index === 0 ? [{ icon: Icon.SpeakerOn, tooltip: "Current" }] : []),
-              ...(item.length ? [{ text: formatTime(item.length) }] : []),
-            ]}
-            actions={
-              <ActionPanel>
-                <Action
-                  title="Play from Here"
-                  icon={Icon.Play}
-                  onAction={() => roon.playFromHere(zone, item).catch(showFailure)}
-                />
-              </ActionPanel>
-            }
-          />
-        ))}
+    <List
+      searchBarPlaceholder="Filter by title, artist or album"
+      isLoading={isLoading || (!!roon && !!zone && !queue)}
+      navigationTitle={zone?.display_name}
+    >
+      {!roon && !isLoading ? (
+        <NotConnected />
+      ) : (
+        <List.EmptyView icon={Icon.Music} title={current ? "Nothing Found" : empty.title} />
+      )}
+      {current ? <List.Section title="Now Playing">{row(current)}</List.Section> : null}
+      {next.length ? (
+        <List.Section title="Up Next" subtitle={`${next.length}${isCut ? "+" : ""}`}>
+          {next.map(row)}
+        </List.Section>
+      ) : null}
     </List>
   );
 }

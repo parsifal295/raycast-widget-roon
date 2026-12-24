@@ -129,8 +129,9 @@ export class BrowseSession {
     return items;
   }
 
-  // Runs the main action of a playable item, which Roon offers one or more levels below it. Returns its name.
-  play(item: BrowseItem, from: number) {
+  // Runs an action of a playable item, which Roon offers one or more levels below it: the main one, or the one
+  // asked for and no other. Returns its name.
+  play(item: BrowseItem, from: number, wanted?: string) {
     return this.inTurn(async () => {
       await this.popTo(from);
       let next: BrowseItem | undefined = item;
@@ -141,9 +142,9 @@ export class BrowseSession {
           return next.title;
         }
         if (!list) break;
-        next = playAction(items);
+        next = playAction(items, wanted);
       }
-      throw new Error("Open this item and choose what to play");
+      throw new Error(wanted ? `Roon does not offer "${wanted}" here` : "Open this item and choose what to play");
     });
   }
 
@@ -178,10 +179,14 @@ const onlyItem = (items: BrowseItem[]) =>
 
 // Roon puts "Play Album" and the like first in a list, and "Play Now" among the choices below it.
 // Artists and composers have no "Play Now", only "Shuffle" and "Start Radio".
-export function playAction(items: BrowseItem[]): BrowseItem | undefined {
+export function playAction(items: BrowseItem[], wanted?: string): BrowseItem | undefined {
   const playable = items.filter((item) => item.item_key && (item.hint === "action" || item.hint === "action_list"));
   const action = (title: string) => playable.find((item) => item.hint === "action" && item.title === title);
   const [first] = playable;
+  if (wanted) {
+    const choices = first?.hint === "action_list" && /^Play\b/.test(first.title) ? first : undefined;
+    return action(wanted) ?? choices ?? onlyItem(items);
+  }
   return (
     action("Play Now") ??
     action("Shuffle") ??

@@ -1,4 +1,4 @@
-import { showHUD, showToast, Toast } from "@raycast/api";
+import { launchCommand, LaunchType, showHUD, showToast, Toast } from "@raycast/api";
 import { connectRoon, type Roon } from "./roon";
 import { loadZone, store, turn } from "./store";
 import { pickZone, type Zone } from "./view";
@@ -36,9 +36,17 @@ export async function runOnZone(task: (roon: Roon, zone: Zone) => Promise<string
   }
 }
 
-export const showFailure = (error: unknown) =>
-  showToast({
+export const showFailure = (error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error);
+  return showToast({
     style: Toast.Style.Failure,
     title: "Roon",
-    message: error instanceof Error ? error.message : String(error),
+    message,
+    primaryAction: message.startsWith("Not connected")
+      ? {
+          title: "Connect to Roon",
+          onAction: () => launchCommand({ name: "connect", type: LaunchType.UserInitiated }),
+        }
+      : undefined,
   });
+};

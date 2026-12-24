@@ -132,6 +132,7 @@ export default function NowPlaying() {
                     <Action
                       title={isMuted ? "Unmute" : "Mute"}
                       icon={isMuted ? Icon.SpeakerOn : Icon.SpeakerOff}
+                      shortcut={{ modifiers: ["opt"], key: "m" }}
                       onAction={run(() => Promise.all(adjustable(zone).map((output) => roon.mute(output, !isMuted))))}
                     />
                   </>
@@ -139,11 +140,13 @@ export default function NowPlaying() {
                 <Action
                   title={shuffle ? "Turn off Shuffle" : "Turn on Shuffle"}
                   icon={Icon.Shuffle}
+                  shortcut={{ modifiers: ["opt"], key: "s" }}
                   onAction={run(() => roon.changeSettings(zone, { shuffle: !shuffle }))}
                 />
                 <Action
                   title={`Set Repeat to ${REPEAT_LABELS[nextRepeat(loop)]}`}
                   icon={Icon.Repeat}
+                  shortcut={{ modifiers: ["opt"], key: "r" }}
                   onAction={run(() => roon.changeSettings(zone, { loop: nextRepeat(loop) }))}
                 />
               </ActionPanel.Section>
@@ -157,8 +160,18 @@ export default function NowPlaying() {
               content={[line1, artists, album].filter(Boolean).join("\n")}
               shortcut={{ modifiers: ["cmd"], key: "c" }}
             />
-            <Action title="Show Queue" icon={Icon.List} onAction={() => open("queue")} />
-            <Action title="Select Zone" icon={Icon.Speaker} onAction={() => open("select-zone")} />
+            <Action
+              title="Show Queue"
+              icon={Icon.BulletPoints}
+              shortcut={{ modifiers: ["opt"], key: "q" }}
+              onAction={() => open("queue")}
+            />
+            <Action
+              title="Select Zone"
+              icon={Icon.Speaker}
+              shortcut={{ modifiers: ["opt"], key: "z" }}
+              onAction={() => open("select-zone")}
+            />
           </ActionPanel.Section>
         </ActionPanel>
       }

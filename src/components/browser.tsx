@@ -1,6 +1,7 @@
-import { Action, ActionPanel, Icon, List, showToast, Toast } from "@raycast/api";
+import { Action, ActionPanel, Icon, type Keyboard, List, showToast, Toast } from "@raycast/api";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type BrowseItem, type BrowseList, BrowseSession, filterItems, type Hierarchy, PAGE } from "../browse";
+import { ACTION_ICONS, iconFor } from "../icons";
 import type { Roon } from "../roon";
 import { showFailure } from "../run";
 import { useRoon } from "../use-roon";
@@ -11,21 +12,12 @@ type Shared = { session: BrowseSession; imageUrl: Roon["imageUrl"]; zoneName: ()
 type Connected = { shared: Shared; isOffline: boolean };
 type Level = { list?: BrowseList; items: BrowseItem[] };
 
-const ACTION_ICONS: Record<string, Icon> = {
-  "Add Next": Icon.PlusCircle,
-  Queue: Icon.List,
-  Shuffle: Icon.Shuffle,
-  "Start Radio": Icon.Livestream,
-};
-
-function iconFor(item: BrowseItem, list: BrowseList | undefined, imageUrl: Roon["imageUrl"]) {
-  if (item.image_key) return imageUrl(item.image_key);
-  if (item.hint === "list") return Icon.Folder;
-  if (item.hint === "action") return ACTION_ICONS[item.title] ?? Icon.Play;
-  if (/^Play (Album|Artist|Composer|Playlist|Genre|Work)$/.test(item.title)) return Icon.Play;
-  // Roon sends no picture for the tracks of an album, only for the album itself.
-  return list?.image_key ? imageUrl(list.image_key) : Icon.Music;
-}
+// Roon's own names for what can be done with music besides playing it now.
+const MORE_ACTIONS: { name: string; title: string; key: Keyboard.KeyEquivalent }[] = [
+  { name: "Add Next", title: "Play Next", key: "n" },
+  { name: "Queue", title: "Add to Queue", key: "a" },
+  { name: "Start Radio", title: "Start Radio", key: "r" },
+];
 
 type Empty = { title: string; description: string };
 type BrowserProps = { hierarchy: Hierarchy; placeholder: string; initialText?: string; empty?: Empty };
@@ -154,12 +146,12 @@ function LevelView(props: {
     if (!filter.trim()) extend((current) => shared!.session.more(current.level, items.length));
   };
 
-  const play = async (item: BrowseItem) => {
+  const play = async (item: BrowseItem, wanted?: string) => {
     const zoneName = shared!.zoneName();
     if (!zoneName) return showFailure("Choose a zone with Select Zone first");
     const toast = await showToast({ style: Toast.Style.Animated, title: item.title });
     try {
-      const action = await shared!.session.play(item, list!.level);
+      const action = await shared!.session.play(item, list!.level, wanted);
       toast.style = Toast.Style.Success;
       toast.message = `${action} in ${zoneName}`;
     } catch (error) {
@@ -176,14 +168,29 @@ function LevelView(props: {
       <Action.Push
         key="open"
         title={item.hint === "action_list" ? "Show Options" : "Open"}
-        icon={item.hint === "action_list" ? Icon.List : Icon.ArrowRight}
+        icon={item.hint === "action_list" ? Icon.CircleEllipsis : Icon.ArrowRight}
         target={
           <LevelView shared={shared} title={item.title} load={({ session }) => session.open(item, list!.level)} />
         }
       />
     );
     if (isAction) return playNow;
-    return item.hint === "action_list" ? [playNow, open] : [open, playNow];
+    // Categories such as Albums have no picture and nothing to queue.
+    const more =
+      item.hint === "action_list" || item.image_key ? (
+        <ActionPanel.Section key="more">
+          {MORE_ACTIONS.map(({ name, title, key }) => (
+            <Action
+              key={name}
+              title={title}
+              icon={ACTION_ICONS[name]}
+              shortcut={{ modifiers: ["cmd", "shift"], key }}
+              onAction={() => play(item, name)}
+            />
+          ))}
+        </ActionPanel.Section>
+      ) : null;
+    return item.hint === "action_list" ? [playNow, open, more] : [open, playNow, more];
   };
 
   // Search has its own command, so entries that ask for text are left out.

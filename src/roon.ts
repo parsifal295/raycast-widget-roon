@@ -50,7 +50,7 @@ function createApi(transport: RoonApiTransport, browser: RoonApiBrowse): Omit<Ap
     watchQueue: (zoneId, onChange) => {
       let queue: QueueItem[] = [];
       let stopped = false;
-      const subscription = transport.subscribe_queue(zoneId, 100, (response, data) => {
+      const subscription = transport.subscribe_queue(zoneId, QUEUE_LIMIT, (response, data) => {
         if (stopped || (response !== "Subscribed" && response !== "Changed")) return;
         queue = applyQueue(queue, data);
         onChange(queue);
@@ -74,6 +74,7 @@ function createApi(transport: RoonApiTransport, browser: RoonApiBrowse): Omit<Ap
 // Roon keeps one connection per extension and drops the older one, while every Raycast command connects by itself.
 // The turn says which command may be connected, so that they do not keep dropping each other.
 export type Turn = { holder: () => string | undefined; hold: (id: string) => void; release: (id: string) => void };
+export const QUEUE_LIMIT = 100;
 export const TURN_TTL = 3000;
 const TICK = 500;
 // Losing the turn to a quick command such as Next Track is over sooner than this, and is not reported.
@@ -144,8 +145,13 @@ export async function connectRoon({ store, turn, polite, onChange }: Options): P
   const leave = () => {
     closeSession?.();
     closeSession = undefined;
-    if (api && !closed) lost ??= setTimeout(() => onChange(undefined), GRACE);
+    if (api && !closed) lost ??= setTimeout(report, GRACE);
     api = undefined;
+  };
+  // While another command is connected, Roon is reachable, so the last state stays up until that command ends.
+  const report = () => {
+    if (isTaken()) lost = setTimeout(report, GRACE);
+    else onChange(undefined);
   };
   const isTaken = () => ![undefined, id].includes(turn.holder());
 

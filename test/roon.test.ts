@@ -252,6 +252,18 @@ test("skips searches that were replaced while waiting", async () => {
   assert.deepEqual(sent, ["lisa"]);
 });
 
+test("runs exactly the action asked for, and nothing else when it is missing", async () => {
+  const { api, played } = fakeBrowse();
+  const session = new BrowseSession(api, "browse");
+  const root = await session.root();
+  assert.equal(await session.play(root.items[0], 0, "Queue A"), "Queue A");
+  assert.deepEqual(played, ["Play A > Queue A"]);
+  await assert.rejects(session.play(root.items[1], 0, "Start Radio"), /does not offer "Start Radio"/);
+  assert.equal(played.length, 1);
+  // The position is still known after the refusal.
+  assert.equal(await session.play(root.items[1], 0), "Play Now");
+});
+
 test("never picks an unrelated item to play", () => {
   const item = (title: string, hint: string) => ({ title, hint, item_key: title });
   assert.equal(playAction([item("Shuffle", "action"), item("Play Now", "action")])?.title, "Play Now");
@@ -378,11 +390,11 @@ test("commands take turns on the single connection Roon allows", { timeout: 15_0
   assert.equal(background.roon, undefined);
   background.stop();
 
-  // A quick command takes over, then the list gets its connection back without reporting a loss.
+  // Another command takes over, even for a while, then the list gets its connection back without reporting a loss.
   const quick = await start();
   await until(() => quick.roon);
   await quick.roon.control(quick.roon.zones[0], "next");
-  await pause(700);
+  await pause(3000);
   assert.equal(core.registrations, 2);
   quick.stop();
   await list.roon.control(list.roon.zones[0], "pause");

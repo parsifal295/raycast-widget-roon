@@ -3,7 +3,9 @@ import { NotConnected } from "./components/not-connected";
 import { showFailure } from "./run";
 import { saveZone } from "./store";
 import { useRoon } from "./use-roon";
-import type { Zone } from "./view";
+import { volumeLabel, type Zone } from "./view";
+
+const STATES = { playing: "Playing", loading: "Loading", paused: "Paused", stopped: undefined };
 
 export default function SelectZone() {
   const { roon, zone: current, preferred, setPreferred, isLoading } = useRoon();
@@ -43,8 +45,16 @@ export default function SelectZone() {
           key={zone.zone_id}
           title={zone.display_name}
           subtitle={zone.now_playing?.three_line.line1}
-          icon={zone.state === "playing" ? Icon.SpeakerOn : Icon.Speaker}
-          accessories={preferred === zone.display_name ? selected : []}
+          icon={Icon.Speaker}
+          accessories={[
+            { text: STATES[zone.state] },
+            {
+              text: zone.outputs?.map(volumeLabel).join(", "),
+              icon: zone.outputs?.every((output) => output.volume?.is_muted) ? Icon.SpeakerOff : Icon.SpeakerHigh,
+              tooltip: "Volume",
+            },
+            ...(preferred === zone.display_name ? selected : []),
+          ]}
           actions={
             <ActionPanel>
               <Action title="Use This Zone" icon={Icon.Checkmark} onAction={() => select(zone.display_name)} />

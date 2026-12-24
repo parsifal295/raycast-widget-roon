@@ -1,6 +1,16 @@
 import { Action, ActionPanel, Icon, type Keyboard, List, showToast, Toast } from "@raycast/api";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type BrowseItem, type BrowseList, BrowseSession, filterItems, type Hierarchy, PAGE } from "../browse";
+import {
+  type BrowseApi,
+  type BrowseItem,
+  type BrowseList,
+  BrowseSession,
+  filterItems,
+  type Hierarchy,
+  PAGE,
+  playlistCovers,
+  playlistId,
+} from "../browse";
 import { ACTION_ICONS, iconFor, isService } from "../icons";
 import type { Roon } from "../roon";
 import { showFailure } from "../run";
@@ -8,15 +18,20 @@ import { useRoon } from "../use-roon";
 import { targetZone, type Zone } from "../view";
 import { NotConnected } from "./not-connected";
 
-type Shared = { session: BrowseSession; imageUrl: Roon["imageUrl"]; zoneName: () => string | undefined };
+type Shared = {
+  api: BrowseApi;
+  session: BrowseSession;
+  imageUrl: Roon["imageUrl"];
+  zoneName: () => string | undefined;
+};
 type Connected = { shared: Shared; isOffline: boolean };
 type Level = { list?: BrowseList; items: BrowseItem[] };
 
 // Roon's own names for what can be done with music besides playing it now.
-const MORE_ACTIONS: { name: string; title: string; key: Keyboard.KeyEquivalent }[] = [
-  { name: "Add Next", title: "Play Next", key: "n" },
-  { name: "Queue", title: "Add to Queue", key: "a" },
-  { name: "Start Radio", title: "Start Radio", key: "r" },
+const MORE_ACTIONS: { name: string; title: string; done: string; key: Keyboard.KeyEquivalent }[] = [
+  { name: "Add Next", title: "Play Next", done: "Plays next", key: "n" },
+  { name: "Queue", title: "Add to Queue", done: "Added to the queue", key: "a" },
+  { name: "Start Radio", title: "Start Radio", done: "Started radio", key: "r" },
 ];
 
 type Empty = { title: string; description: string };
@@ -34,6 +49,7 @@ export function Browser({ hierarchy, placeholder, initialText, empty }: BrowserP
   const shared = useMemo<Shared | undefined>(
     () =>
       roon && {
+        api: roon,
         session: new BrowseSession(roon, hierarchy, () => zone.current?.zone_id),
         imageUrl: roon.imageUrl,
         zoneName: () => zone.current?.display_name,
@@ -120,6 +136,23 @@ function LevelView(props: {
   }, [shared, query]);
 
   const { list, items } = level;
+  const [covers, setCovers] = useState(new Map<string, string>());
+  const hasPlaylists = !inService && list?.title.toLowerCase() === "playlists";
+  useEffect(() => {
+    if (!shared || !hasPlaylists) return;
+    let stale = false;
+    // Without covers the list still works, so a failure is not reported.
+    playlistCovers(
+      shared.api,
+      (next) => {
+        if (!stale) setCovers(next);
+      },
+      () => stale,
+    ).catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [shared, hasPlaylists]);
   const isComplete = !list || items.length >= list.count;
   const extend = async (fetch: (list: BrowseList) => Promise<BrowseItem[]>) => {
     if (!list || isComplete || isLoading) return;
@@ -147,14 +180,14 @@ function LevelView(props: {
     if (!filter.trim()) extend((current) => shared!.session.more(current.level, items.length));
   };
 
-  const play = async (item: BrowseItem, wanted?: string) => {
+  const play = async (item: BrowseItem, wanted?: string, done?: string) => {
     const zoneName = shared!.zoneName();
     if (!zoneName) return showFailure("Choose a zone with Select Zone first");
     const toast = await showToast({ style: Toast.Style.Animated, title: item.title });
     try {
       const action = await shared!.session.play(item, list!.level, wanted);
       toast.style = Toast.Style.Success;
-      toast.message = `${action} in ${zoneName}`;
+      toast.message = `${done ?? action} in ${zoneName}`;
     } catch (error) {
       await showFailure(error);
     }
@@ -185,13 +218,13 @@ function LevelView(props: {
     const more =
       item.hint === "action_list" || item.image_key ? (
         <ActionPanel.Section key="more">
-          {MORE_ACTIONS.map(({ name, title, key }) => (
+          {MORE_ACTIONS.map(({ name, title, done, key }) => (
             <Action
               key={name}
               title={title}
               icon={ACTION_ICONS[name]}
               shortcut={{ modifiers: ["cmd", "shift"], key }}
-              onAction={() => play(item, name)}
+              onAction={() => play(item, name, done)}
             />
           ))}
         </ActionPanel.Section>
@@ -233,7 +266,12 @@ function LevelView(props: {
           title={item.title}
           subtitle={item.subtitle ?? undefined}
           accessories={hasNoAlbums ? [{ text: "No albums in your library" }] : undefined}
-          icon={iconFor(item, list, shared!.imageUrl, inService)}
+          icon={iconFor(
+            hasPlaylists ? { ...item, image_key: item.image_key ?? covers.get(playlistId(item)) } : item,
+            list,
+            shared!.imageUrl,
+            inService,
+          )}
           actions={item.item_key ? <ActionPanel>{actionsFor(item)}</ActionPanel> : undefined}
         />
       ))}

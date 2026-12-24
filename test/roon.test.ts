@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { type BrowseApi, type BrowseItem, BrowseSession, filterItems, playAction } from "../src/browse.ts";
+import { type BrowseApi, type BrowseItem, BrowseSession, filterItems, playAction, playlistCovers } from "../src/browse.ts";
 import {
   applyQueue,
   checkVolume,
@@ -157,6 +157,31 @@ test("opens and plays from any level the user went back to", async () => {
   assert.equal(c.items[0].title, "Play C");
   assert.equal(await session.play(root.items[3], root.list!.level), "Play Now");
   assert.equal(played.at(-1), "Play C > Play Now");
+});
+
+test("gives a playlist the cover of its first track that has one", async () => {
+  const track = (title: string, image_key?: string) => ({ title, hint: "action_list", item_key: title, image_key });
+  const lists: Record<string, BrowseItem[]> = {
+    Jazz: [track("Play Playlist"), track("So What", "blue"), track("Naima", "red")],
+    Empty: [],
+  };
+  const root = Object.keys(lists).map((title) => ({ title, subtitle: "Tracks", hint: "list", item_key: title }));
+  let open: string | undefined;
+  const list = () => ({ title: open ?? "Playlists", count: (open ? lists[open] : root).length, level: open ? 1 : 0 });
+  const api: BrowseApi = {
+    browse: async ({ item_key }) => {
+      open = item_key;
+      return { action: "list", list: list() };
+    },
+    load: async () => ({ items: open ? lists[open] : root, offset: 0, list: list() }),
+  };
+  let covers = new Map<string, string>();
+  await playlistCovers(
+    api,
+    (next) => (covers = next),
+    () => false,
+  );
+  assert.deepEqual([...covers], [["Jazz\nTracks", "blue"]]);
 });
 
 test("filters a long list in full, not only its first page", async () => {

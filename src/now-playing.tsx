@@ -132,7 +132,8 @@ export default function NowPlaying() {
                     <Action
                       title={isMuted ? "Unmute" : "Mute"}
                       icon={isMuted ? Icon.SpeakerOn : Icon.SpeakerOff}
-                      shortcut={{ modifiers: ["opt"], key: "m" }}
+                      // Option with a letter alone is often taken by macOS or other apps.
+                      shortcut={{ modifiers: ["opt", "shift"], key: "m" }}
                       onAction={run(() => Promise.all(adjustable(zone).map((output) => roon.mute(output, !isMuted))))}
                     />
                   </>
@@ -140,13 +141,13 @@ export default function NowPlaying() {
                 <Action
                   title={shuffle ? "Turn off Shuffle" : "Turn on Shuffle"}
                   icon={Icon.Shuffle}
-                  shortcut={{ modifiers: ["opt"], key: "s" }}
+                  shortcut={{ modifiers: ["opt", "shift"], key: "s" }}
                   onAction={run(() => roon.changeSettings(zone, { shuffle: !shuffle }))}
                 />
                 <Action
                   title={`Set Repeat to ${REPEAT_LABELS[nextRepeat(loop)]}`}
                   icon={Icon.Repeat}
-                  shortcut={{ modifiers: ["opt"], key: "r" }}
+                  shortcut={{ modifiers: ["opt", "shift"], key: "r" }}
                   onAction={run(() => roon.changeSettings(zone, { loop: nextRepeat(loop) }))}
                 />
               </ActionPanel.Section>
@@ -163,13 +164,13 @@ export default function NowPlaying() {
             <Action
               title="Show Queue"
               icon={Icon.BulletPoints}
-              shortcut={{ modifiers: ["opt"], key: "q" }}
+              shortcut={{ modifiers: ["opt", "shift"], key: "q" }}
               onAction={() => open("queue")}
             />
             <Action
               title="Select Zone"
               icon={Icon.Speaker}
-              shortcut={{ modifiers: ["opt"], key: "z" }}
+              shortcut={{ modifiers: ["opt", "shift"], key: "z" }}
               onAction={() => open("select-zone")}
             />
           </ActionPanel.Section>

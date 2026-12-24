@@ -95,7 +95,7 @@ export class BrowseSession {
 
   // A request that is outdated by the time its turn comes is not sent.
   root(input?: string, isStale = () => false) {
-    return this.inTurn(async () => {
+    return this.inTurn<Opened>(async () => {
       if (isStale()) return { items: [] };
       const opened = withoutNoResults(await this.openWith({ pop_all: true, input }));
       // Roon's profile and display settings, which have nothing to play.
@@ -129,6 +129,16 @@ export class BrowseSession {
     return items;
   }
 
+  // The picture of the first track in an item.
+  cover(item: BrowseItem, from: number) {
+    return this.inTurn(async () => {
+      await this.popTo(from);
+      const { list } = await this.send({ item_key: item.item_key ?? undefined });
+      const items = list ? await this.page(list.level, 0, 5) : [];
+      return items.find((inner) => inner.image_key)?.image_key ?? undefined;
+    });
+  }
+
   // Runs an action of a playable item, which Roon offers one or more levels below it: the main one, or the one
   // asked for and no other. Returns its name.
   play(item: BrowseItem, from: number, wanted?: string) {
@@ -152,6 +162,29 @@ export class BrowseSession {
     const { list, message } = await this.send(options);
     return { list, message, items: list ? await this.page(list.level, 0) : [] };
   }
+}
+
+export const playlistId = ({ title, subtitle }: BrowseItem) => `${title}\n${subtitle ?? ""}`;
+
+// Roon sends no picture for playlists, so each one gets that of its first track. Opening a playlist moves the
+// position, so this has a session of its own, and finds the playlists again by name.
+export async function playlistCovers(
+  api: BrowseApi,
+  onCovers: (covers: Map<string, string>) => void,
+  isStale: () => boolean,
+) {
+  const session = new BrowseSession(api, "playlists");
+  const { list, items } = await session.root();
+  if (!list) return;
+  const covers = new Map<string, string>();
+  for (const [index, item] of [...items, ...(await session.rest(list, items.length))].entries()) {
+    if (isStale()) return;
+    const image = await session.cover(item, list.level);
+    if (image) covers.set(playlistId(item), image);
+    // In groups, because every report draws the list again.
+    if (index % 10 === 9) onCovers(new Map(covers));
+  }
+  if (!isStale()) onCovers(covers);
 }
 
 type Opened = { list?: BrowseList; items: BrowseItem[] };

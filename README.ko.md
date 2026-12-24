@@ -4,6 +4,8 @@
 
 Raycast에서 [Roon](https://roon.app)을 조작하는 확장입니다. 음악을 찾아 재생하고, 대기열과 볼륨과 존을 다루고, **지금 재생 중인 곡**을 위젯이나 메뉴 막대에서 봅니다.
 
+같은 네트워크에 Roon Server가 있어야 합니다. Roon은 유료 서비스이고 무료 체험 기간이 있습니다([가격](https://roon.app/en/pricing)).
+
 Roon Labs와 관계없는 비공식 확장입니다. Roon은 Roon Labs LLC의 상표입니다.
 
 ## 스크린샷

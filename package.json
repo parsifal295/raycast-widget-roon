@@ -2,9 +2,9 @@
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "roon",
   "title": "Roon",
-  "description": "Search and play music in Roon, manage the queue, volume and zones, and see the current track in a widget and the menu bar.",
+  "description": "Search and play music from your Roon Server, manage the queue, volume and zones, and see the current track in a widget and the menu bar.",
   "icon": "extension-icon.png",
-  "author": "parsifal295",
+  "author": "haminchoi",
   "platforms": [
     "macOS"
   ],

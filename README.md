@@ -4,6 +4,8 @@
 
 Control [Roon](https://roon.app) from Raycast: find and play music, manage the queue, volume and zones, and see **what is playing** in a widget or the menu bar.
 
+You need a Roon Server on the same network. Roon is a paid service with a free trial ([pricing](https://roon.app/en/pricing)).
+
 This is an unofficial extension, not affiliated with or endorsed by Roon Labs. Roon is a trademark of Roon Labs LLC.
 
 ## Screenshots

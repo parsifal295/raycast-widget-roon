@@ -9,3 +9,4 @@
 - Choose a zone, or move the music to another zone
 - Control playback, shuffle, repeat and volume with single commands
 - See the current track in a widget and in the menu bar
+- Control playback, volume, zone and queue from the menu bar

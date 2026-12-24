@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { showFailure } from "./run";
 import { connect, useRoon } from "./use-roon";
 import { escapeMarkdown, formatTime, nextRepeat, REPEAT_LABELS, splitTitle, volumeLabel } from "./view";
-import { adjustable } from "./volume";
+import { adjustable, isMuted as isZoneMuted } from "./volume";
 
 const open = (name: string) => launchCommand({ name, type: LaunchType.UserInitiated });
 
@@ -55,7 +55,7 @@ export default function NowPlaying() {
   const loop = zone.settings?.loop ?? "disabled";
   const shuffle = !!zone.settings?.shuffle;
   const outputs = zone.outputs ?? [];
-  const isMuted = outputs.some((output) => output.volume) && adjustable(zone).every((o) => o.volume?.is_muted);
+  const isMuted = isZoneMuted(zone);
   const run = (task: () => Promise<unknown>) => () => task().catch(showFailure);
 
   return (

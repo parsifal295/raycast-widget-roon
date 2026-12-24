@@ -1,6 +1,6 @@
 import { Action, ActionPanel, Icon, List, showToast } from "@raycast/api";
 import { NotConnected } from "./components/not-connected";
-import { showFailure } from "./run";
+import { refreshMenuBar, showFailure } from "./run";
 import { saveZone } from "./store";
 import { useRoon } from "./use-roon";
 import { volumeLabel, type Zone } from "./view";
@@ -13,6 +13,7 @@ export default function SelectZone() {
   const select = async (name: string | undefined) => {
     await saveZone(name);
     setPreferred(name);
+    refreshMenuBar();
     await showToast({ title: name ? `Using ${name}` : "Following the Playing Zone" });
   };
   const move = async (to: Zone) => {

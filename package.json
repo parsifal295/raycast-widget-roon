@@ -88,9 +88,20 @@
     {
       "name": "menu-bar",
       "title": "Menu Bar Player",
-      "description": "Shows the current track in the menu bar, with playback controls.",
+      "description": "Shows the current track in the menu bar, with playback, volume, zone and queue controls.",
       "mode": "menu-bar",
-      "interval": "1m"
+      "interval": "30s",
+      "preferences": [
+        {
+          "name": "showTitle",
+          "type": "checkbox",
+          "required": false,
+          "default": true,
+          "title": "Menu Bar",
+          "label": "Show the track title",
+          "description": "Turn off to show only the icon."
+        }
+      ]
     },
     {
       "name": "toggle-play-pause",

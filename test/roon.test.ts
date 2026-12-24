@@ -12,6 +12,7 @@ import {
   emptyState,
   escapeMarkdown,
   formatTime,
+  menuTitle,
   nextRepeat,
   pickZone,
   remaining,
@@ -47,6 +48,15 @@ test("drops the repeated work name from classical titles", () => {
 test("separates the movement from the work", () => {
   assert.deepEqual(splitTitle("W: Mozart: W: 2. Romance"), ["W", "2. Romance"]);
   assert.deepEqual(splitTitle("Yesterday"), ["Yesterday", undefined]);
+});
+
+test("keeps the movement visible in the menu bar", () => {
+  assert.equal(menuTitle("Yesterday"), "Yesterday");
+  assert.equal(menuTitle("Symphony No. 5: I. Allegro"), "Symphony No. 5: I. Allegro");
+  const long = menuTitle('Piano Concerto No. 5 in E Flat Major, Op. 73 "Emperor": I. Allegro');
+  assert.equal(long, "Piano Concerto No. 5 in E F…: I. Allegro");
+  assert.ok(menuTitle(`${"Work ".repeat(20)}: ${"Movement ".repeat(20)}`).length <= 40);
+  assert.equal(menuTitle("a".repeat(50)).length, 40);
 });
 
 test("explains an empty card", () => {

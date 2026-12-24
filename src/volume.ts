@@ -7,6 +7,9 @@ export function adjustable(zone: Zone) {
   return outputs;
 }
 
+export const isMuted = ({ outputs = [] }: Zone) =>
+  outputs.some((output) => output.volume) && outputs.every(({ volume }) => !volume || volume.is_muted);
+
 export const stepVolume = (steps: number, message: string) =>
   runOnZone(async (roon, zone) => {
     await Promise.all(adjustable(zone).map((output) => roon.stepVolume(output, steps)));

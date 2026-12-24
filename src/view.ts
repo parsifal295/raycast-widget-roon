@@ -65,6 +65,16 @@ export function splitTitle(title: string): [string, string | undefined] {
   return [work, movement.join(": ") || undefined];
 }
 
+export const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+
+// For the narrow menu bar. The work gives way first, since the movement is what changes from track to track.
+export function menuTitle(title: string, max = 40): string {
+  const [work, movement] = splitTitle(title);
+  if (!movement) return cut(work, max);
+  const end = cut(movement, Math.ceil(max / 2));
+  return `${cut(work, max - end.length - 2)}: ${end}`;
+}
+
 export function emptyState(zones: Zone[] | undefined, preferred?: string): { title: string; subtitle?: string } {
   if (!zones) return { title: "Not connected to Roon", subtitle: "Press Enter to connect" };
   const name = preferred?.trim();

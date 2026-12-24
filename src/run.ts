@@ -21,6 +21,10 @@ export async function withRoon<T>(task: (roon: Roon) => Promise<T>): Promise<T> 
   }
 }
 
+// Shows a change in the menu bar at once. Raycast refuses this while the menu bar player is turned off, which is fine.
+export const refreshMenuBar = () =>
+  launchCommand({ name: "menu-bar", type: LaunchType.Background }).catch(() => undefined);
+
 // Runs a command on the current zone and reports the result it returns.
 export async function runOnZone(task: (roon: Roon, zone: Zone) => Promise<string>) {
   try {
@@ -31,6 +35,7 @@ export async function runOnZone(task: (roon: Roon, zone: Zone) => Promise<string
       return task(roon, zone);
     });
     await showHUD(message);
+    await refreshMenuBar();
   } catch (error) {
     await showFailure(error);
   }

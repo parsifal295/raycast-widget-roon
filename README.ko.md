@@ -17,7 +17,7 @@ Roon Labs와 관계없는 비공식 확장입니다. Roon은 Roon Labs LLC의 �
 | Play Live Radio | 등록한 라디오 방송 재생 |
 | Show Queue | 대기열을 최대 100곡까지 보고, 고른 곡부터 재생 |
 | Select Zone | 조작할 존 선택, 음악을 다른 존으로 옮기기 |
-| Menu Bar Player | 메뉴 막대에서 현재 곡 확인과 재생 조작 |
+| Menu Bar Player | 메뉴 막대에 현재 곡 표시. 메뉴에서 재생, 볼륨, 존 조작과 다음 10곡 확인. 제목은 설정에서 끌 수 있음 |
 | Toggle Play or Pause, Next Track, Previous Track | 재생 조작 |
 | Rewind, Fast Forward | 15초씩 이동 |
 | Toggle Shuffle, Toggle Repeat | 반복은 끔, 대기열, 한 곡 순서로 전환 |

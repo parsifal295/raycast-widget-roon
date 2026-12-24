@@ -17,7 +17,7 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 | Play Live Radio | Play one of your stations |
 | Show Queue | See up to 100 queued tracks and play from any of them |
 | Select Zone | Choose the zone to control, or move the music to another zone |
-| Menu Bar Player | Current track and playback controls in the menu bar |
+| Menu Bar Player | Current track in the menu bar, with playback, volume, zone and the next 10 queued tracks in its menu. The title can be turned off in the settings |
 | Toggle Play or Pause, Next Track, Previous Track | Playback |
 | Rewind, Fast Forward | Move by 15 seconds |
 | Toggle Shuffle, Toggle Repeat | Repeat switches between off, queue and track |

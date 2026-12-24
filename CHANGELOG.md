@@ -1,0 +1,9 @@
+# Roon Changelog
+
+## [Initial Version] - {PR_MERGE_DATE}
+
+- Search Roon, browse the library, and play playlists and live radio
+- Show the queue and play from any track in it
+- Choose a zone, or move the music to another zone
+- Control playback, shuffle, repeat and volume with single commands
+- See the current track in a widget and in the menu bar

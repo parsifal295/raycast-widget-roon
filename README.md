@@ -1,14 +1,42 @@
-# Roon Widget for Raycast
+# Roon for Raycast
 
 **English** | [한국어](README.ko.md)
 
-A widget that shows **what Roon is playing** on the Raycast root search, and lets you control it.
+Control [Roon](https://roon.app) from Raycast: find and play music, manage the queue, volume and zones, and see **what is playing** in a widget or the menu bar.
 
-It is designed for classical music, where titles and artists are long. There is no cover art or progress bar, so the text gets the whole card.
+## Commands
+
+| Command | What it does |
+|---|---|
+| Search Roon | Search your library and streaming services, and play what you find |
+| Browse Library | Browse albums, artists, genres, composers and more |
+| Play Playlist | Play one of your playlists |
+| Play Live Radio | Play one of your stations |
+| Show Queue | See up to 100 queued tracks and play from any of them |
+| Select Zone | Choose the zone to control, or move the music to another zone |
+| Menu Bar Player | Current track and playback controls in the menu bar |
+| Toggle Play or Pause, Next Track, Previous Track | Playback |
+| Rewind, Fast Forward | Move by 15 seconds |
+| Toggle Shuffle, Toggle Repeat | Repeat switches between off, queue and track |
+| Volume up, Volume Down, Toggle Mute, Set Volume | Applies to every output in the zone |
+| Connect to Roon | Authorize the extension, once |
+
+- In a list, `Enter` opens an artist or album and plays a track. `⌘K` shows the rest, such as adding to the queue or starting radio.
+- `Play Now` on an artist or composer shuffles their music, because Roon offers no plain play there.
+- `Set Volume` uses the scale Roon shows for the zone, such as 0 to 100 or decibels.
+- Volume commands do not work on zones with a fixed volume.
+
+### Which zone is used
+
+By default, commands and the widget use a zone that is playing, or else the first zone with a track loaded.
+A zone chosen in `Select Zone` is used for everything until you choose `Automatic` again. If that zone is missing, nothing falls back to another zone, so you cannot control music in another room by mistake.
+If several zones are empty, choose one before you start new music.
+
+## Widget
+
+The widget is designed for classical music, where titles and artists are long. There is no cover art or progress bar, so the text gets the whole card.
 
 ![The Roon widget on the Raycast root search, paused, showing title, artists and album on three lines](media/widget.png)
-
-## What it does
 
 ### Display
 
@@ -32,12 +60,6 @@ It is designed for classical music, where titles and artists are long. There is 
 | Previous track | `⌥←` |
 | Next track | `⌥→` |
 
-### Which zone is shown
-
-With the `Zone` setting empty, the widget picks a zone that is playing, or else the first zone with a track loaded.
-With a name in `Zone`, only that zone is shown. It never falls back to another zone, so you cannot control music in another room by mistake.
-If the name matches no zone, the card says so and lists the available zones.
-
 ## Installation
 
 Requirements:
@@ -55,11 +77,11 @@ npm run dev
 
 ## First run: authorize in Roon
 
-After installing, authorize the widget once so it can control your Roon Server.
+After installing, authorize the extension once so it can control your Roon Server.
 
 1. Run the `Connect to Roon` command in Raycast. A `Waiting for Roon` message appears, and it waits for 3 minutes.
 2. Meanwhile, in Roon, open **the gear icon (Settings) > Extensions**.
-3. Under **Discovered Roon extensions**, click **Enable** next to `Raycast Roon Widget`.
+3. Under **Discovered Roon extensions**, click **Enable** next to `Raycast`.
 
    ![The Extensions page in Roon settings, with an Enable button next to Raycast Roon Widget](media/roon-enable.png)
 
@@ -80,14 +102,19 @@ The authorization token is saved in Raycast's LocalStorage.
 | File | Role |
 |---|---|
 | `src/widgets/now-playing.tsx` | Widget view and shortcuts |
+| `src/search.tsx`, `src/queue.tsx` and so on | One file per command |
+| `src/components/browser.tsx` | List view shared by search, library, playlists and radio |
+| `src/browse.ts` | Position in Roon's browse lists, and finding the play action |
+| `src/run.ts` | Connects, runs one action and reports the result |
 | `src/connect.tsx` | Command for the first authorization |
-| `src/use-roon.ts` | Connection state for the widget |
-| `src/roon.ts` | Server discovery, connection, zone subscription, playback control |
-| `src/view.ts` | Zone selection and title shortening |
-| `src/store.ts` | Saves the authorization token |
+| `src/use-roon.ts` | Connection state for the views and the widget |
+| `src/roon.ts` | Server discovery, connection, zones, queue, playback control |
+| `src/view.ts` | Zone selection, titles, volume checks |
+| `src/store.ts` | Saves the authorization token and the chosen zone |
 
-Communication with Roon uses Roon Labs' [node-roon-api](https://github.com/RoonLabs/node-roon-api) and
-[node-roon-api-transport](https://github.com/RoonLabs/node-roon-api-transport).
+Communication with Roon uses Roon Labs' [node-roon-api](https://github.com/RoonLabs/node-roon-api),
+[node-roon-api-transport](https://github.com/RoonLabs/node-roon-api-transport) and
+[node-roon-api-browse](https://github.com/RoonLabs/node-roon-api-browse).
 
 ## Development
 
@@ -102,4 +129,5 @@ The tests run a fake Roon Server to check authorization, track changes and playb
 
 - Raycast widgets use fixed templates, so fonts, line count and icon size cannot be changed.
 - The template with large cover art limits text to 40% of the card width, so it is not used.
-- The next track is not shown. Roon can report a multi-movement work as a single queue entry, which hides the next movement.
+- Favorites, ratings and adding tracks to playlists are not available, because the Roon APIs used here do not offer them.
+- The widget does not show the next track. Roon can report a multi-movement work as a single queue entry, which hides the next movement.

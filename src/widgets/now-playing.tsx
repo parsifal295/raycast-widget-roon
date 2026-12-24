@@ -8,7 +8,7 @@ import { splitTitle } from "../view";
 const INDENT = "\u2003\u200a";
 
 export default function NowPlaying() {
-  const { zone, isLoading, send, empty, isConnected } = useRoon();
+  const { zone, isLoading, send, empty, isConnected } = useRoon({ polite: true });
   const playing = zone?.now_playing;
 
   const [work, movement] = splitTitle(playing?.three_line.line1 ?? "");
@@ -21,17 +21,18 @@ export default function NowPlaying() {
     <Action title={name} icon={icon} shortcut={key && { modifiers: ["opt"], key }} onAction={send(command)} />
   );
 
-  const actions = isConnected && zone ? (
-    <ActionPanel>
-      {action("Play or Pause", zone.state === "playing" ? Icon.Pause : Icon.Play, "playpause")}
-      {action("Previous Track", Icon.Rewind, "previous", "arrowLeft")}
-      {action("Next Track", Icon.Forward, "next", "arrowRight")}
-    </ActionPanel>
-  ) : !isConnected ? (
-    <ActionPanel>
-      <Action title="Connect to Roon" icon={Icon.Link} onAction={connect} />
-    </ActionPanel>
-  ) : undefined;
+  const actions =
+    isConnected && zone ? (
+      <ActionPanel>
+        {action("Play or Pause", zone.state === "playing" ? Icon.Pause : Icon.Play, "playpause")}
+        {action("Previous Track", Icon.Rewind, "previous", "arrowLeft")}
+        {action("Next Track", Icon.Forward, "next", "arrowRight")}
+      </ActionPanel>
+    ) : !isConnected ? (
+      <ActionPanel>
+        <Action title="Connect to Roon" icon={Icon.Link} onAction={connect} />
+      </ActionPanel>
+    ) : undefined;
 
   return (
     <Widget.List layout="rows" isLoading={isLoading} actions={actions}>

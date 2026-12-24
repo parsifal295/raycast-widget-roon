@@ -1,5 +1,7 @@
-import { LocalStorage } from "@raycast/api";
-import type { Store } from "./roon";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { environment, LocalStorage } from "@raycast/api";
+import { type Store, type Turn, TURN_TTL } from "./roon";
 import type { LastSeen } from "./view";
 
 const KEY = "roon-state";
@@ -14,3 +16,30 @@ export const store: Store = {
 
 export const loadLast = async (): Promise<LastSeen | undefined> => (await read(LAST_KEY)) ?? undefined;
 export const saveLast = (last: LastSeen) => void LocalStorage.setItem(LAST_KEY, JSON.stringify(last));
+
+const ZONE_KEY = "zone";
+
+// The zone chosen in Select Zone. Zone ids change when outputs are grouped, so the name is kept.
+export const loadZone = async () => (await LocalStorage.getItem<string>(ZONE_KEY)) || undefined;
+export const saveZone = (name: string | undefined) => LocalStorage.setItem(ZONE_KEY, name ?? "");
+
+const TURN_FILE = join(environment.supportPath, "turn.json");
+
+// A file, because it has to be read and written at once. An entry expires, since Raycast may end a command any time.
+export const turn: Turn = {
+  holder: () => {
+    try {
+      const { id, at } = JSON.parse(readFileSync(TURN_FILE, "utf8"));
+      return Date.now() - at < TURN_TTL ? id : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+  hold: (id) => {
+    mkdirSync(environment.supportPath, { recursive: true });
+    writeFileSync(TURN_FILE, JSON.stringify({ id, at: Date.now() }));
+  },
+  release: (id) => {
+    if (turn.holder() === id) rmSync(TURN_FILE, { force: true });
+  },
+};

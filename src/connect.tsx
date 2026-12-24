@@ -1,6 +1,6 @@
 import { showHUD, showToast, Toast } from "@raycast/api";
 import { connectRoon } from "./roon";
-import { store } from "./store";
+import { store, turn } from "./store";
 
 // Roon only lists an extension for approval while it is connected. A widget is stopped seconds after
 // Raycast hides, so this command stays connected while you switch to Roon and enable it.
@@ -21,7 +21,7 @@ export default async function Connect() {
       }, 500);
     };
     const timeout = setTimeout(() => finish(false), 180_000);
-    connectRoon(store, (snapshot) => snapshot && finish(true)).then((stop) => (disconnect = stop));
+    connectRoon({ store, turn, onChange: (roon) => roon && finish(true) }).then((stop) => (disconnect = stop));
   });
   await toast.hide();
   await showHUD(connected ? "Connected to Roon" : "Roon did not respond. Run Connect to Roon again.");

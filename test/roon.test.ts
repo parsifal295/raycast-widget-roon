@@ -4,7 +4,20 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { emptyState, pickZone, remaining, shortTitle, splitTitle, type Zone } from "../src/view.ts";
+import { type BrowseApi, type BrowseItem, BrowseSession, filterItems, playAction } from "../src/browse.ts";
+import {
+  applyQueue,
+  checkVolume,
+  emptyState,
+  formatTime,
+  nextRepeat,
+  pickZone,
+  remaining,
+  shortTitle,
+  splitTitle,
+  targetZone,
+  type Zone,
+} from "../src/view.ts";
 
 const require = createRequire(import.meta.url);
 const zone = (id: string, state: Zone["state"], title?: string): Zone => ({
@@ -46,8 +59,176 @@ test("keeps the last track for five minutes", () => {
   assert.equal(remaining(undefined, 0), 0);
 });
 
-// A stand-in Roon Core: enough of the wire protocol to drive the real client library.
-test("pairs, saves the token, follows zone changes and sends controls", { timeout: 10_000 }, async () => {
+test("starts music only in a zone that is not a guess", () => {
+  const idle = [zone("Desk", "stopped"), zone("Living", "stopped")];
+  assert.equal(targetZone(idle), undefined);
+  assert.equal(targetZone([idle[0]])?.zone_id, "Desk");
+  assert.equal(targetZone([idle[0]], "Kitchen"), undefined);
+});
+
+test("applies queue changes in order", () => {
+  const item = (id: number) => ({ queue_item_id: id, three_line: { line1: String(id) } });
+  const queue = applyQueue([], { items: [item(1), item(2), item(3)] });
+  const next = applyQueue(queue, {
+    changes: [
+      { operation: "remove", index: 0, count: 2 },
+      { operation: "insert", index: 1, items: [item(4)] },
+    ],
+  });
+  assert.deepEqual(
+    next.map((entry) => entry.queue_item_id),
+    [3, 4],
+  );
+});
+
+test("accepts only volume levels the output supports", () => {
+  const output = (volume?: object) => ({ output_id: "1", display_name: "Amp", volume }) as never;
+  const db = { type: "db", min: -80, max: 0, hard_limit_max: -10 };
+  assert.equal(checkVolume(output(db), "-20"), -20);
+  for (const input of ["-5", "-90", "", "loud"]) assert.throws(() => checkVolume(output(db), input), /-80 to -10/);
+  assert.throws(() => checkVolume(output({ type: "incremental" }), "5"), /up and down/);
+  assert.throws(() => checkVolume(output(), "5"), /fixed volume/);
+});
+
+test("cycles repeat and formats times", () => {
+  assert.deepEqual((["disabled", "loop", "loop_one"] as const).map(nextRepeat), ["loop", "loop_one", "disabled"]);
+  assert.equal(formatTime(65), "1:05");
+  assert.equal(formatTime(3725), "1:02:05");
+});
+
+// A tree of items behind Roon's server-side stack. Running an action closes the levels opened for it.
+function fakeBrowse() {
+  type Node = BrowseItem & { children?: Node[] };
+  const make = (title: string, hint: string, children?: Node[]): Node => ({ title, hint, item_key: title, children });
+  const choices = (name: string) => [make("Play Now", "action"), make(`Queue ${name}`, "action")];
+  const album = (name: string) =>
+    make(name, "list", [
+      make(`Play ${name}`, "action_list", choices(name)),
+      make(`${name} track`, "action_list", choices(name)),
+    ]);
+  const stack: Node[] = [
+    make("root", "list", [album("A"), album("B"), make("Empty", "list", []), make("C", "list", [album("C")])]),
+  ];
+  const played: string[] = [];
+  const list = () => ({ title: stack.at(-1)!.title, count: stack.at(-1)!.children!.length, level: stack.length - 1 });
+  const api: BrowseApi = {
+    browse: async ({ item_key, pop_all, pop_levels }) => {
+      if (pop_all) stack.length = 1;
+      if (pop_levels) stack.length -= pop_levels;
+      if (item_key) {
+        const item = stack.at(-1)!.children!.find((child) => child.item_key === item_key);
+        if (!item) return { action: "message", is_error: true, message: `No ${item_key} here` };
+        if (item.hint === "action") {
+          played.push(`${stack.at(-1)!.title} > ${item.title}`);
+          stack.pop();
+          return { action: "none" };
+        }
+        stack.push(item);
+      }
+      return { action: "list", list: list() };
+    },
+    load: async ({ level }) => ({
+      items: stack[level ?? stack.length - 1].children!,
+      offset: 0,
+      list: list(),
+    }),
+  };
+  return { api, played };
+}
+
+test("opens and plays from any level the user went back to", async () => {
+  const { api, played } = fakeBrowse();
+  const session = new BrowseSession(api, "browse");
+  const root = await session.root();
+  const a = await session.open(root.items[0], root.list!.level);
+  await session.open(a.items[1], a.list!.level);
+  const b = await session.open(root.items[1], root.list!.level);
+  assert.equal(b.items[0].title, "Play B");
+  await session.play(b.items[1], b.list!.level);
+  await session.play(b.items[0], b.list!.level);
+  await session.play(root.items[0], root.list!.level);
+  assert.deepEqual(played, ["B track > Play Now", "Play B > Play Now", "Play A > Play Now"]);
+  await assert.rejects(session.play(root.items[2], root.list!.level), /choose what to play/);
+
+  const c = await session.open(root.items[3], root.list!.level);
+  assert.equal(c.items[0].title, "Play C");
+  assert.equal(await session.play(root.items[3], root.list!.level), "Play Now");
+  assert.equal(played.at(-1), "Play C > Play Now");
+});
+
+test("filters a long list in full, not only its first page", async () => {
+  const titles = Array.from({ length: 2428 }, (_, i) => (i === 2240 ? "LiSA" : `Artist ${i}`));
+  const all = titles.map((title) => ({ title, hint: "list", item_key: title }));
+  const list = { title: "Artists", count: all.length, level: 0 };
+  const session = new BrowseSession(
+    {
+      browse: async () => ({ action: "list", list }),
+      load: async ({ offset, count }) => ({ items: all.slice(offset, offset + count), offset, list }),
+    },
+    "browse",
+  );
+  const { items } = await session.root();
+  assert.equal(filterItems(items, "lisa").length, 0);
+  const complete = [...items, ...(await session.rest(list, items.length))];
+  assert.deepEqual(complete, all);
+  assert.equal(filterItems(complete, "lisa")[0].title, "LiSA");
+});
+
+test("hides the whole library that Roon lists for an artist without albums", async () => {
+  const open = async (subtitle: string) => {
+    const list = { title: "LISA", subtitle, count: 458, level: 1 };
+    const items = [
+      { title: "Play Artist", hint: "action_list", item_key: "1" },
+      { title: "Blonde", hint: "list", item_key: "2" },
+    ];
+    const session = new BrowseSession(
+      { browse: async () => ({ action: "list", list }), load: async () => ({ items, offset: 0, list }) },
+      "search",
+    );
+    return session.open({ title: "LISA", item_key: "0" }, 0);
+  };
+  const none = await open("0 Albums");
+  assert.deepEqual([none.items.map((item) => item.title), none.list?.count], [["Play Artist"], 1]);
+  assert.equal((await open("4 Albums")).items.length, 2);
+});
+
+test("filters by words, ignoring accents, with title starts first", () => {
+  const items = ["Elisabeth", "Dvořák", "Lisa Batiashvili", "조성진"].map((title) => ({ title }));
+  const find = (text: string) => filterItems(items, text).map((item) => item.title);
+  assert.deepEqual(find("lisa"), ["Lisa Batiashvili", "Elisabeth"]);
+  assert.deepEqual(find("dvorak"), ["Dvořák"]);
+  assert.deepEqual(find("batia lisa"), ["Lisa Batiashvili"]);
+  assert.deepEqual(find("조성"), ["조성진"]);
+  assert.equal(find(" ").length, 4);
+});
+
+test("skips searches that were replaced while waiting", async () => {
+  const sent: unknown[] = [];
+  const list = { title: "Search", count: 0, level: 0 };
+  const session = new BrowseSession(
+    {
+      browse: async ({ input }) => {
+        sent.push(input);
+        return { action: "list", list };
+      },
+      load: async () => ({ items: [], offset: 0, list }),
+    },
+    "search",
+  );
+  let current = "li";
+  const search = (text: string) => session.root((current = text), () => current !== text);
+  await Promise.all([search("li"), search("lis"), search("lisa")]);
+  assert.deepEqual(sent, ["lisa"]);
+});
+
+test("never picks an unrelated item to play", () => {
+  const item = (title: string, hint: string) => ({ title, hint, item_key: title });
+  assert.equal(playAction([item("Shuffle", "action"), item("Play Now", "action")])?.title, "Play Now");
+  assert.equal(playAction([item("Shuffle", "action"), item("Start Radio", "action")])?.title, "Shuffle");
+  assert.equal(playAction([item("Some Song", "action_list"), item("Play That Song", "action_list")]), undefined);
+});
+
+function bundleRoon() {
   const bundle = join(tmpdir(), `roon-${process.pid}.cjs`);
   execFileSync("node_modules/.bin/esbuild", [
     "src/roon.ts",
@@ -56,12 +237,31 @@ test("pairs, saves the token, follows zone changes and sends controls", { timeou
     "--log-level=error",
     `--outfile=${bundle}`,
   ]);
-  const { connectRoon } = require(bundle);
-  const { WebSocketServer } = require("ws");
+  return require(bundle);
+}
 
+function makeTurn() {
+  let current: string | undefined;
+  return {
+    holder: () => current,
+    hold: (id: string) => (current = id),
+    release: (id: string) => current === id && (current = undefined),
+  };
+}
+
+// A stand-in Roon Core: enough of the wire protocol to drive the real client library. Like the real one,
+// it ends the older connection with an empty message when the extension registers again.
+function fakeCore() {
+  const { WebSocketServer } = require("ws");
   const server = new WebSocketServer({ port: 0 });
-  const controls: string[] = [];
-  let push: (body: object) => void;
+  const core = {
+    server,
+    controls: [] as string[],
+    registrations: 0,
+    push: (_: object) => {},
+    address: { host: "127.0.0.1", port: server.address().port },
+  };
+  let registered: any;
   server.on("connection", (socket: any) => {
     socket.on("message", (data: Buffer) => {
       const [head, payload] = data.toString().split("\n\n");
@@ -73,46 +273,93 @@ test("pairs, saves the token, follows zone changes and sends controls", { timeou
         socket.send(Buffer.from(`MOO/1 ${verb} ${status}\n${headers}\n\n${json}`));
       };
       if (name.endsWith("/info")) reply("COMPLETE", "Success", { core_id: "core" });
-      if (name.endsWith("/register"))
+      if (name.endsWith("/register")) {
+        core.registrations++;
+        if (registered && registered !== socket) registered.send(Buffer.alloc(0));
+        registered = socket;
         reply("CONTINUE", "Registered", {
           core_id: "core",
           token: "secret",
-          provided_services: ["com.roonlabs.transport:2"],
+          provided_services: ["com.roonlabs.transport:2", "com.roonlabs.browse:1"],
         });
+      }
       if (name.endsWith("/subscribe_zones")) {
-        push = (body) => reply("CONTINUE", "Changed", body);
+        core.push = (body) => reply("CONTINUE", "Changed", body);
         reply("CONTINUE", "Subscribed", { zones: [zone("Desk", "playing", "first")] });
       }
       if (name.endsWith("/control")) {
-        controls.push(JSON.parse(payload).control);
+        core.controls.push(JSON.parse(payload).control);
         reply("COMPLETE", "Success", {});
       }
     });
   });
+  return core;
+}
 
+const until = async (check: () => unknown) => {
+  while (!check()) await new Promise((resolve) => setTimeout(resolve, 10));
+};
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("pairs, saves the token, follows zone changes and sends controls", { timeout: 10_000 }, async () => {
+  const { connectRoon } = bundleRoon();
+  const core = fakeCore();
   let saved: any = {};
-  let wake: (value: any) => void;
-  const next = () => new Promise<any>((resolve) => (wake = resolve));
-  let update = next();
-  const stop = await connectRoon(
-    {
-      load: async () => ({ address: { host: "127.0.0.1", port: server.address().port } }),
-      save: (state: object) => (saved = state),
-    },
-    (snapshot: unknown) => wake(snapshot),
-  );
+  let roon: any;
+  const store = { load: async () => ({ address: core.address }), save: (state: object) => (saved = state) };
+  const stop = await connectRoon({ store, turn: makeTurn(), onChange: (next: any) => (roon = next) });
 
-  let snapshot = await update;
-  assert.equal(snapshot.zones[0].now_playing.three_line.line1, "first");
+  await until(() => roon);
+  assert.equal(roon.zones[0].now_playing.three_line.line1, "first");
   assert.equal(saved.tokens.core, "secret");
-  await snapshot.control(snapshot.zones[0], "next");
-  assert.deepEqual(controls, ["next"]);
+  await roon.control(roon.zones[0], "next");
+  assert.deepEqual(core.controls, ["next"]);
 
-  update = next();
-  push!({ zones_changed: [zone("Desk", "paused", "second")] });
-  snapshot = await update;
-  assert.equal(snapshot.zones[0].now_playing.three_line.line1, "second");
+  core.push({ zones_changed: [zone("Desk", "paused", "second")] });
+  await until(() => roon.zones[0].now_playing.three_line.line1 === "second");
 
   stop();
-  server.close();
+  core.server.close();
+});
+
+test("commands take turns on the single connection Roon allows", { timeout: 15_000 }, async () => {
+  const { connectRoon } = bundleRoon();
+  const core = fakeCore();
+  const turn = makeTurn();
+  const start = async (polite = false) => {
+    const command = { events: [] as boolean[], roon: undefined as any, stop: () => {} };
+    const store = { load: async () => ({ address: core.address }), save: () => {} };
+    const onChange = (next: any) => {
+      command.roon = next ?? command.roon;
+      command.events.push(!!next);
+    };
+    command.stop = await connectRoon({ store, turn, polite, onChange });
+    return command;
+  };
+
+  const list = await start();
+  await until(() => list.roon);
+
+  // A background refresh waits and leaves the open list alone.
+  const background = await start(true);
+  await pause(1200);
+  assert.equal(core.registrations, 1);
+  assert.equal(background.roon, undefined);
+  background.stop();
+
+  // A quick command takes over, then the list gets its connection back without reporting a loss.
+  const quick = await start();
+  await until(() => quick.roon);
+  await quick.roon.control(quick.roon.zones[0], "next");
+  await pause(700);
+  assert.equal(core.registrations, 2);
+  quick.stop();
+  await list.roon.control(list.roon.zones[0], "pause");
+  assert.deepEqual(core.controls, ["next", "pause"]);
+  assert.equal(core.registrations, 3);
+  assert.ok(list.events.every(Boolean));
+
+  list.stop();
+  assert.equal(turn.holder(), undefined);
+  core.server.close();
 });

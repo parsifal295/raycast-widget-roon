@@ -1,0 +1,64 @@
+import { Action, ActionPanel, Icon, List, showToast } from "@raycast/api";
+import { NotConnected } from "./components/not-connected";
+import { showFailure } from "./run";
+import { saveZone } from "./store";
+import { useRoon } from "./use-roon";
+import type { Zone } from "./view";
+
+export default function SelectZone() {
+  const { roon, zone: current, preferred, setPreferred, isLoading } = useRoon();
+
+  const select = async (name: string | undefined) => {
+    await saveZone(name);
+    setPreferred(name);
+    await showToast({ title: name ? `Using ${name}` : "Following the Playing Zone" });
+  };
+  const move = async (to: Zone) => {
+    try {
+      await roon!.transfer(current!, to);
+      if (preferred) await select(to.display_name);
+      await showToast({ title: `Moved to ${to.display_name}` });
+    } catch (error) {
+      await showFailure(error);
+    }
+  };
+  const selected = [{ icon: Icon.Checkmark, tooltip: "Selected" }];
+
+  if (!roon) return <List isLoading={isLoading}>{isLoading ? null : <NotConnected />}</List>;
+  return (
+    <List>
+      <List.Item
+        title="Automatic"
+        subtitle="Follow the zone that is playing"
+        icon={Icon.Wand}
+        accessories={preferred ? [] : selected}
+        actions={
+          <ActionPanel>
+            <Action title="Use Automatic" icon={Icon.Checkmark} onAction={() => select(undefined)} />
+          </ActionPanel>
+        }
+      />
+      {roon.zones.map((zone) => (
+        <List.Item
+          key={zone.zone_id}
+          title={zone.display_name}
+          subtitle={zone.now_playing?.three_line.line1}
+          icon={zone.state === "playing" ? Icon.SpeakerOn : Icon.Speaker}
+          accessories={preferred === zone.display_name ? selected : []}
+          actions={
+            <ActionPanel>
+              <Action title="Use This Zone" icon={Icon.Checkmark} onAction={() => select(zone.display_name)} />
+              {current && current.zone_id !== zone.zone_id ? (
+                <Action
+                  title={`Move Music Here from ${current.display_name}`}
+                  icon={Icon.Switch}
+                  onAction={() => move(zone)}
+                />
+              ) : null}
+            </ActionPanel>
+          }
+        />
+      ))}
+    </List>
+  );
+}

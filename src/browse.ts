@@ -1,0 +1,191 @@
+export type Hierarchy = "browse" | "search" | "playlists" | "internet_radio";
+
+export type BrowseItem = {
+  title: string;
+  subtitle?: string | null;
+  image_key?: string | null;
+  item_key?: string | null;
+  hint?: string | null;
+  input_prompt?: { prompt: string; action: string } | null;
+};
+export type BrowseList = {
+  title: string;
+  subtitle?: string | null;
+  count: number;
+  level: number;
+  hint?: string | null;
+};
+export type BrowseOptions = {
+  hierarchy: Hierarchy;
+  multi_session_key: string;
+  zone_or_output_id?: string;
+  item_key?: string;
+  input?: string;
+  pop_all?: boolean;
+  pop_levels?: number;
+};
+export type BrowseResult = { action: string; list?: BrowseList; message?: string; is_error?: boolean };
+export type LoadOptions = {
+  hierarchy: Hierarchy;
+  multi_session_key: string;
+  // The current level when left out.
+  level?: number;
+  offset: number;
+  count: number;
+};
+export type LoadResult = { items: BrowseItem[]; offset: number; list: BrowseList };
+export type BrowseApi = {
+  browse: (options: BrowseOptions) => Promise<BrowseResult>;
+  load: (options: LoadOptions) => Promise<LoadResult>;
+};
+
+export const PAGE = 100;
+// Roon answers 1000 items within milliseconds, but gave no answer to a request for 5000.
+const LARGE_PAGE = 1000;
+
+// Roon keeps the browsing position on the server as a stack of levels. Raycast lets you go back without telling
+// Roon, so before opening an item the stack is popped to the level that item was loaded from.
+export class BrowseSession {
+  // Unknown after an action, because Roon may close levels on its own then.
+  private level: number | undefined = 0;
+  private queue: Promise<unknown> = Promise.resolve();
+
+  private api: BrowseApi;
+  private hierarchy: Hierarchy;
+  private zoneId: () => string | undefined;
+  private key = `raycast-${Date.now()}`;
+
+  constructor(api: BrowseApi, hierarchy: Hierarchy, zoneId: () => string | undefined = () => undefined) {
+    this.api = api;
+    this.hierarchy = hierarchy;
+    this.zoneId = zoneId;
+  }
+
+  // Requests share one position, so they must not overlap.
+  private inTurn<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(task);
+    this.queue = result.catch(() => undefined);
+    return result;
+  }
+
+  private async send(options: Partial<BrowseOptions>): Promise<BrowseResult> {
+    const result = await this.api.browse({
+      hierarchy: this.hierarchy,
+      multi_session_key: this.key,
+      zone_or_output_id: this.zoneId(),
+      ...options,
+    });
+    if (result.list) this.level = result.list.level;
+    if (result.is_error) throw new Error(result.message ?? "Roon reported an error");
+    return result;
+  }
+
+  private async popTo(level: number) {
+    this.level ??= (
+      await this.api.load({ hierarchy: this.hierarchy, multi_session_key: this.key, offset: 0, count: 1 })
+    ).list.level;
+    if (this.level > level) await this.send({ pop_levels: this.level - level });
+  }
+
+  private async page(level: number, offset: number, count = PAGE) {
+    const options = { hierarchy: this.hierarchy, multi_session_key: this.key, level, offset, count };
+    return (await this.api.load(options)).items;
+  }
+
+  // A request that is outdated by the time its turn comes is not sent.
+  root(input?: string, isStale = () => false) {
+    return this.inTurn(async () => (isStale() ? { items: [] } : this.openWith({ pop_all: true, input })));
+  }
+
+  open(item: BrowseItem, from: number, input?: string) {
+    return this.inTurn(async () => {
+      await this.popTo(from);
+      let opened = await this.openWith({ item_key: item.item_key ?? undefined, input });
+      // Roon wraps an album or track from search in a list that holds only that album or track.
+      for (let inner = onlyItem(opened.items); inner?.title === item.title; inner = onlyItem(opened.items)) {
+        opened = await this.openWith({ item_key: inner.item_key ?? undefined });
+      }
+      return withoutForeignAlbums(opened);
+    });
+  }
+
+  more(level: number, offset: number) {
+    return this.inTurn(() => this.page(level, offset));
+  }
+
+  async rest(list: BrowseList, offset: number) {
+    const items: BrowseItem[] = [];
+    while (offset + items.length < list.count) {
+      const page = await this.inTurn(() => this.page(list.level, offset + items.length, LARGE_PAGE));
+      if (!page.length) break;
+      items.push(...page);
+    }
+    return items;
+  }
+
+  // Runs the main action of a playable item, which Roon offers one or more levels below it. Returns its name.
+  play(item: BrowseItem, from: number) {
+    return this.inTurn(async () => {
+      await this.popTo(from);
+      let next: BrowseItem | undefined = item;
+      for (let depth = 0; next && depth < 6; depth++) {
+        const { list, items } = await this.openWith({ item_key: next.item_key ?? undefined });
+        if (next.hint === "action") {
+          this.level = undefined;
+          return next.title;
+        }
+        if (!list) break;
+        next = playAction(items);
+      }
+      throw new Error("Open this item and choose what to play");
+    });
+  }
+
+  private async openWith(options: Partial<BrowseOptions>) {
+    const { list, message } = await this.send(options);
+    return { list, message, items: list ? await this.page(list.level, 0) : [] };
+  }
+}
+
+// For an artist without albums in the library, Roon may list every album in the library instead.
+function withoutForeignAlbums<T extends { list?: BrowseList; items: BrowseItem[] }>(opened: T): T {
+  if (opened.list?.subtitle !== "0 Albums") return opened;
+  const items = opened.items.filter((item) => item.hint !== "list");
+  return { ...opened, items, list: { ...opened.list, count: items.length } };
+}
+
+const onlyItem = (items: BrowseItem[]) =>
+  items.length === 1 && items[0].item_key && items[0].hint !== "action" ? items[0] : undefined;
+
+// Roon puts "Play Album" and the like first in a list, and "Play Now" among the choices below it.
+// Artists and composers have no "Play Now", only "Shuffle" and "Start Radio".
+export function playAction(items: BrowseItem[]): BrowseItem | undefined {
+  const playable = items.filter((item) => item.item_key && (item.hint === "action" || item.hint === "action_list"));
+  const action = (title: string) => playable.find((item) => item.hint === "action" && item.title === title);
+  const [first] = playable;
+  return (
+    action("Play Now") ??
+    action("Shuffle") ??
+    (/^Play\b/.test(first?.title ?? "") ? first : undefined) ??
+    onlyItem(items)
+  );
+}
+
+const plain = (text: string) =>
+  text
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+// Every word has to occur. Items where a word of the title starts with the text come first.
+export function filterItems(items: BrowseItem[], text: string): BrowseItem[] {
+  const query = plain(text.trim());
+  if (!query) return items;
+  const words = query.split(/\s+/);
+  const matches = items.filter((item) => {
+    const target = plain(`${item.title} ${item.subtitle ?? ""}`);
+    return words.every((word) => target.includes(word));
+  });
+  const leads = (item: BrowseItem) => ` ${plain(item.title)}`.includes(` ${query}`);
+  return [...matches.filter(leads), ...matches.filter((item) => !leads(item))];
+}

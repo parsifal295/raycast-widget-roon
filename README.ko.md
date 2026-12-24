@@ -1,14 +1,42 @@
-# Roon Widget for Raycast
+# Roon for Raycast
 
 [English](README.md) | **한국어**
 
-Raycast 첫 화면에서 **Roon이 지금 재생 중인 곡**을 보고 조작하는 위젯입니다.
+Raycast에서 [Roon](https://roon.app)을 조작하는 확장입니다. 음악을 찾아 재생하고, 대기열과 볼륨과 존을 다루고, **지금 재생 중인 곡**을 위젯이나 메뉴 막대에서 봅니다.
+
+## 명령
+
+| 명령 | 하는 일 |
+|---|---|
+| Search Roon | 라이브러리와 스트리밍 서비스를 검색해서 재생 |
+| Browse Library | 앨범, 아티스트, 장르, 작곡가 등을 둘러보기 |
+| Play Playlist | 플레이리스트 재생 |
+| Play Live Radio | 등록한 라디오 방송 재생 |
+| Show Queue | 대기열을 최대 100곡까지 보고, 고른 곡부터 재생 |
+| Select Zone | 조작할 존 선택, 음악을 다른 존으로 옮기기 |
+| Menu Bar Player | 메뉴 막대에서 현재 곡 확인과 재생 조작 |
+| Toggle Play or Pause, Next Track, Previous Track | 재생 조작 |
+| Rewind, Fast Forward | 15초씩 이동 |
+| Toggle Shuffle, Toggle Repeat | 반복은 끔, 대기열, 한 곡 순서로 전환 |
+| Volume up, Volume Down, Toggle Mute, Set Volume | 존에 속한 모든 출력에 적용 |
+| Connect to Roon | 최초 한 번 승인 |
+
+- 목록에서 `Enter`를 누르면 아티스트와 앨범은 열리고 곡은 재생됩니다. 대기열에 추가, 라디오 시작 같은 나머지 동작은 `⌘K`에 있습니다.
+- 아티스트와 작곡가에서 `Play Now`를 누르면 셔플로 재생합니다. Roon이 그 자리에서는 일반 재생을 제공하지 않습니다.
+- `Set Volume`은 0~100이나 데시벨처럼 Roon이 그 존에 표시하는 단위를 씁니다.
+- 볼륨이 고정된 존에서는 볼륨 명령이 동작하지 않습니다.
+
+### 어느 존을 쓰나
+
+기본으로는 재생 중인 존을 고르고, 없으면 곡이 올라와 있는 첫 번째 존을 고릅니다. 명령과 위젯이 모두 같습니다.
+`Select Zone`에서 존을 고르면 `Automatic`으로 되돌릴 때까지 그 존만 씁니다. 그 존이 없어도 다른 존으로 바꾸지 않으므로, 다른 방의 음악을 실수로 조작하지 않습니다.
+비어 있는 존이 여러 개면 새 음악을 틀기 전에 존을 골라야 합니다.
+
+## 위젯
 
 제목과 아티스트가 긴 클래식을 기준으로 만들었습니다. 앨범 아트와 재생바를 빼고 카드 전체 폭을 글자에 씁니다.
 
 ![Raycast 첫 화면의 Roon 위젯. 일시정지 상태에서 제목, 아티스트, 앨범명이 세 줄로 보인다](media/widget.png)
-
-## 하는 일
 
 ### 표시
 
@@ -32,12 +60,6 @@ Raycast 첫 화면에서 **Roon이 지금 재생 중인 곡**을 보고 조작�
 | 이전 곡 | `⌥←` |
 | 다음 곡 | `⌥→` |
 
-### 어느 존을 보여주나
-
-설정의 `Zone`이 비어 있으면 재생 중인 존을 고르고, 없으면 곡이 올라와 있는 첫 번째 존을 고릅니다.
-`Zone`에 이름을 넣으면 그 존만 보여줍니다. 그 존이 없어도 다른 존으로 바꾸지 않으므로, 다른 방의 음악을 실수로 조작하지 않습니다.
-이름이 맞는 존이 없으면 카드에 알려주고, 쓸 수 있는 존 이름을 보여줍니다.
-
 ## 설치
 
 필요한 것:
@@ -55,11 +77,11 @@ npm run dev
 
 ## 처음 한 번: Roon 승인
 
-설치를 마쳤으면 위젯이 Roon 서버를 조작할 수 있게 한 번 승인해야 합니다.
+설치를 마쳤으면 확장이 Roon 서버를 조작할 수 있게 한 번 승인해야 합니다.
 
 1. Raycast에서 `Connect to Roon` 명령을 실행합니다. `Waiting for Roon` 알림이 뜨고 3분 동안 승인을 기다립니다.
 2. 그 사이에 Roon에서 왼쪽 위 **톱니바퀴(Settings) > Extensions**로 갑니다.
-3. **Discovered Roon extensions** 아래의 `Raycast Roon Widget` 옆 **Enable**을 누릅니다.
+3. **Discovered Roon extensions** 아래의 `Raycast` 옆 **Enable**을 누릅니다.
 
    ![Roon 설정의 Extensions 화면. Raycast Roon Widget 옆에 Enable 버튼이 있다](media/roon-enable.png)
 
@@ -80,14 +102,19 @@ npm run dev
 | 파일 | 역할 |
 |---|---|
 | `src/widgets/now-playing.tsx` | 위젯 화면과 단축키 |
+| `src/search.tsx`, `src/queue.tsx` 등 | 명령마다 파일 하나 |
+| `src/components/browser.tsx` | 검색, 라이브러리, 플레이리스트, 라디오가 함께 쓰는 목록 화면 |
+| `src/browse.ts` | Roon 목록 안에서의 위치 관리, 재생 동작 찾기 |
+| `src/run.ts` | 연결해서 동작 하나를 실행하고 결과를 알림 |
 | `src/connect.tsx` | 최초 승인용 명령 |
-| `src/use-roon.ts` | 위젯의 연결 상태 |
-| `src/roon.ts` | Roon 서버 탐색, 연결, 존 구독, 재생 제어 |
-| `src/view.ts` | 존 선택과 제목 줄이기 |
-| `src/store.ts` | 승인 토큰 저장 |
+| `src/use-roon.ts` | 화면과 위젯의 연결 상태 |
+| `src/roon.ts` | Roon 서버 탐색, 연결, 존, 대기열, 재생 제어 |
+| `src/view.ts` | 존 선택, 제목 줄이기, 볼륨 검사 |
+| `src/store.ts` | 승인 토큰과 선택한 존 저장 |
 
-Roon 통신에는 Roon Labs의 [node-roon-api](https://github.com/RoonLabs/node-roon-api)와
-[node-roon-api-transport](https://github.com/RoonLabs/node-roon-api-transport)를 씁니다.
+Roon 통신에는 Roon Labs의 [node-roon-api](https://github.com/RoonLabs/node-roon-api),
+[node-roon-api-transport](https://github.com/RoonLabs/node-roon-api-transport),
+[node-roon-api-browse](https://github.com/RoonLabs/node-roon-api-browse)를 씁니다.
 
 ## 개발
 
@@ -102,4 +129,5 @@ npm run build  # 빌드
 
 - Raycast 위젯은 정해진 템플릿만 쓸 수 있어 글꼴, 줄 수, 아이콘 크기를 바꿀 수 없습니다.
 - 앨범 아트를 크게 보여주는 템플릿은 글자 폭이 카드의 40%로 제한되어 쓰지 않았습니다.
-- 다음 곡은 표시하지 않습니다. Roon이 여러 악장의 작품을 대기열 한 항목으로 알려주는 경우가 있어 다음 악장을 알 수 없었습니다.
+- 즐겨찾기, 별점, 플레이리스트에 곡 추가는 여기서 쓰는 Roon API에 없어서 지원하지 않습니다.
+- 위젯에 다음 곡은 표시하지 않습니다. Roon이 여러 악장의 작품을 대기열 한 항목으로 알려주는 경우가 있어 다음 악장을 알 수 없었습니다.

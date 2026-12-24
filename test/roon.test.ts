@@ -650,6 +650,22 @@ test("a refresh that is slow to connect does not drop the command opened after i
   core.close();
 });
 
+test("a command overtaken while connecting still runs when a view stays open", { timeout: 10_000 }, async () => {
+  const [core, turn] = [fakeCore(), makeTurn()];
+  core.delays = [400];
+  const next = await start(core, turn);
+  await pause(50);
+  const view = await start(core, turn);
+  await until(() => next.roon);
+  await next.roon.control(next.roon.zones[0], "next");
+  next.stop();
+  await view.roon.control(view.roon.zones[0], "pause");
+  assert.deepEqual(core.controls, ["next", "pause"]);
+  assert.ok(view.events.every(Boolean));
+  view.stop();
+  core.close();
+});
+
 test("searches survive a connection that is replaced under them", { timeout: 10_000 }, async () => {
   const [core, turn] = [fakeCore(), makeTurn()];
   const list = await start(core, turn);

@@ -109,6 +109,7 @@ export async function connectRoon(options: Options): Promise<() => void> {
   const { store, turn, polite: isPolite = false, onChange, onElsewhere } = options;
   const id: string = randomUUID();
   let isConnected = false;
+  let wasConnected = false;
   let patience = PATIENCE.first;
   let closed = false;
   let closeSession: (() => void) | undefined;
@@ -206,7 +207,7 @@ export async function connectRoon(options: Options): Promise<() => void> {
         lost = undefined;
         onChange({ ...stable, zones });
         if (isConnected) return;
-        isConnected = true;
+        isConnected = wasConnected = true;
         if (!isTaken()) hold();
       },
       // The next tick connects again, if it is still this command's turn.
@@ -223,9 +224,12 @@ export async function connectRoon(options: Options): Promise<() => void> {
   let entering = false;
   const tick = async (force = false) => {
     if (closed || entering) return;
+    // What gave way before it was connected goes next, because an open view keeps the turn until it is closed.
+    if (!isPolite && !wasConnected && !closeSession && turn.holder()?.isConnected) force = true;
     if (isTaken() && !force) {
       leave();
-      if (!turn.holder()?.isConnected) return;
+      // Another command of the user is still connecting, which says nothing about Roon yet.
+      if (!turn.holder()?.isConnected) return void (isPolite || lost?.refresh());
       // Roon is reachable, so the loss only counts from when this command may connect again.
       lost ??= setTimeout(report, GRACE);
       lost.refresh();

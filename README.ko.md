@@ -84,7 +84,7 @@ npm run dev
 2. 그 사이에 Roon에서 왼쪽 위 **톱니바퀴(Settings) > Extensions**로 갑니다.
 3. **Discovered Roon extensions** 아래의 `Raycast` 옆 **Enable**을 누릅니다.
 
-   ![Roon 설정의 Extensions 화면. Raycast Roon Widget 옆에 Enable 버튼이 있다](media/roon-enable.png)
+   ![Roon 설정의 Extensions 화면. Raycast 옆에 Enable 버튼이 있다](media/roon-enable.png)
 
 4. Raycast에 `Connected to Roon`이 뜨면 연결이 끝난 것입니다.
 5. Raycast의 `Manage Widgets`에서 `Roon` 위젯을 추가하고 가장 넓게 늘립니다.

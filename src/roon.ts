@@ -206,7 +206,7 @@ function openSession(state: State, store: Store, { isTaken, onPaired, onZones, o
   const zones = new Map<string, Zone>();
 
   const roon = new RoonApi({
-    extension_id: "local.raycast.roon-widget",
+    extension_id: "com.github.parsifal295.raycast-roon",
     display_name: "Raycast",
     display_version: "1.0.0",
     publisher: "parsifal295",

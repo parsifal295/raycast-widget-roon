@@ -84,7 +84,7 @@ After installing, authorize the extension once so it can control your Roon Serve
 2. Meanwhile, in Roon, open **the gear icon (Settings) > Extensions**.
 3. Under **Discovered Roon extensions**, click **Enable** next to `Raycast`.
 
-   ![The Extensions page in Roon settings, with an Enable button next to Raycast Roon Widget](media/roon-enable.png)
+   ![The Extensions page in Roon settings, with an Enable button next to Raycast](media/roon-enable.png)
 
 4. When Raycast shows `Connected to Roon`, you are done.
 5. Add the `Roon` widget in Raycast's `Manage Widgets` and make it as wide as it goes.

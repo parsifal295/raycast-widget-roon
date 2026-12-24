@@ -1,6 +1,6 @@
 {
   "$schema": "https://www.raycast.com/schemas/extension.json",
-  "name": "roon-widget",
+  "name": "roon",
   "title": "Roon",
   "description": "Control Roon from your keyboard: search and play music, manage the queue, volume and zones, with a widget and menu bar player.",
   "icon": "extension-icon.png",

@@ -6,6 +6,20 @@ Control [Roon](https://roon.app) from Raycast: find and play music, manage the q
 
 This is an unofficial extension, not affiliated with or endorsed by Roon Labs. Roon is a trademark of Roon Labs LLC.
 
+## Screenshots
+
+| Now Playing | Menu Bar Player |
+|---|---|
+| ![Now Playing with cover, title, artists, album and zone](media/now-playing.png) | ![The menu bar player with its Up Next submenu open](media/menu-bar.png) |
+
+| Search Roon | Albums and actions |
+|---|---|
+| ![Search results for Miles Davis, grouped by artists, albums, composers, tracks and works](media/search.png) | ![A list of Miles Davis albums with the actions Open, Play Now, Play Next, Add to Queue and Start Radio](media/albums.png) |
+
+| Show Queue | Select Zone |
+|---|---|
+| ![The queue with covers, artists and track lengths](media/queue.png) | ![The list of zones with their current track, state and volume](media/zones.png) |
+
 ## Commands
 
 | Command | What it does |

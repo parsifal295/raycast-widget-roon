@@ -6,6 +6,20 @@ Raycast에서 [Roon](https://roon.app)을 조작하는 확장입니다. 음악�
 
 Roon Labs와 관계없는 비공식 확장입니다. Roon은 Roon Labs LLC의 상표입니다.
 
+## 스크린샷
+
+| Now Playing | Menu Bar Player |
+|---|---|
+| ![커버, 제목, 아티스트, 앨범, 존이 보이는 Now Playing 화면](media/now-playing.png) | ![다음 곡 목록을 펼친 메뉴 막대 플레이어](media/menu-bar.png) |
+
+| Search Roon | 앨범 목록과 동작 |
+|---|---|
+| ![Miles Davis 검색 결과. 아티스트, 앨범, 작곡가, 곡, 작품으로 나뉘어 있다](media/search.png) | ![Miles Davis 앨범 목록과 재생, 대기열 추가, 라디오 시작 동작 메뉴](media/albums.png) |
+
+| Show Queue | Select Zone |
+|---|---|
+| ![커버, 아티스트, 곡 길이가 보이는 대기열](media/queue.png) | ![존마다 현재 곡, 상태, 볼륨이 보이는 목록](media/zones.png) |
+
 ## 명령
 
 | 명령 | 하는 일 |

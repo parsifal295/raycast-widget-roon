@@ -52,6 +52,8 @@ const withoutLinks = (text: string) => text.replace(/\[\[\d+\|(.*?)\]\]/g, "$1")
 export class BrowseSession {
   // Unknown after an action, because Roon may close levels on its own then.
   private level: number | undefined = 0;
+  // How often something was opened, for work in the background that has to stop then.
+  opens = 0;
   private queue: Promise<unknown> = Promise.resolve();
 
   private api: BrowseApi;
@@ -112,6 +114,7 @@ export class BrowseSession {
   }
 
   open(item: BrowseItem, from: number, input?: string) {
+    this.opens++;
     return this.inTurn(async () => {
       await this.popTo(from);
       let opened = await this.openWith({ item_key: item.item_key ?? undefined, input });
@@ -137,13 +140,19 @@ export class BrowseSession {
     return items;
   }
 
-  // The picture of the first track in an item.
-  cover(item: BrowseItem, from: number) {
+  // The first picture found inside an item.
+  cover(
+    item: BrowseItem,
+    from: number,
+    pictureOf = (inner: BrowseItem) => inner.image_key ?? undefined,
+    isStale = () => false,
+  ) {
     return this.inTurn(async () => {
+      if (isStale()) return undefined;
       await this.popTo(from);
       const { list } = await this.send({ item_key: item.item_key ?? undefined });
-      const items = list ? await this.page(list.level, 0, 5) : [];
-      return items.find((inner) => inner.image_key)?.image_key ?? undefined;
+      const items = list ? await this.page(list.level, 0, 20) : [];
+      return items.map(pictureOf).find(Boolean);
     });
   }
 
@@ -172,7 +181,7 @@ export class BrowseSession {
   }
 }
 
-export const playlistId = ({ title, subtitle }: BrowseItem) => `${title}\n${subtitle ?? ""}`;
+export const itemId = ({ title, subtitle }: BrowseItem) => `${title}\n${subtitle ?? ""}`;
 
 // Roon sends no picture for playlists, so each one gets that of its first track. Opening a playlist moves the
 // position, so this has a session of its own, and finds the playlists again by name.
@@ -188,7 +197,7 @@ export async function playlistCovers(
   for (const [index, item] of [...items, ...(await session.rest(list, items.length))].entries()) {
     if (isStale()) return;
     const image = await session.cover(item, list.level);
-    if (image) covers.set(playlistId(item), image);
+    if (image) covers.set(itemId(item), image);
     // In groups, because every report draws the list again.
     if (index % 10 === 9) onCovers(new Map(covers));
   }

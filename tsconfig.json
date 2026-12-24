@@ -1,6 +1,8 @@
 {
   "include": ["src/**/*", "raycast-env.d.ts"],
   "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "lib": ["ES2023"],
     "module": "commonjs",
     "target": "ES2022",

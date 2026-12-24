@@ -9,8 +9,9 @@ import {
   type Hierarchy,
   PAGE,
   playlistCovers,
-  playlistId,
+  itemId,
 } from "../browse";
+import { findCovers, type LibraryPictures, libraryPictures } from "../covers";
 import { ACTION_ICONS, iconFor, isService } from "../icons";
 import type { Roon } from "../roon";
 import { showFailure } from "../run";
@@ -22,6 +23,7 @@ type Shared = {
   api: BrowseApi;
   session: BrowseSession;
   imageUrl: Roon["imageUrl"];
+  library: () => Promise<LibraryPictures>;
   zoneName: () => string | undefined;
 };
 type Connected = { shared: Shared; isOffline: boolean };
@@ -47,13 +49,18 @@ export function Browser({ hierarchy, placeholder, initialText, empty }: BrowserP
   const wasConnected = connected.current;
 
   const shared = useMemo<Shared | undefined>(
-    () =>
-      roon && {
+    () => {
+      if (!roon) return undefined;
+      let library: Promise<LibraryPictures> | undefined;
+      return {
         api: roon,
         session: new BrowseSession(roon, hierarchy, () => zone.current?.zone_id),
         imageUrl: roon.imageUrl,
+        // Loaded once, and only when a list needs it.
+        library: () => (library ??= libraryPictures(roon)),
         zoneName: () => zone.current?.display_name,
-      },
+      };
+    },
     // `roon` changes with every zone update, but its functions stay valid, so the browsing position is kept.
     [wasConnected, hierarchy],
   );
@@ -153,6 +160,25 @@ function LevelView(props: {
       stale = true;
     };
   }, [shared, hasPlaylists]);
+  // Goes up when the user comes back to this list, to look for the covers still missing.
+  const [returns, setReturns] = useState(0);
+  useEffect(() => {
+    if (!shared || !list || hasPlaylists) return;
+    let stale = false;
+    findCovers(
+      shared.api,
+      shared.session,
+      { list, items: items.filter((item) => !covers.has(itemId(item))) },
+      shared.library,
+      (next) => {
+        if (!stale) setCovers((current) => new Map([...current, ...next]));
+      },
+      () => stale,
+    ).catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [shared, items, hasPlaylists, returns]);
   const isComplete = !list || items.length >= list.count;
   const extend = async (fetch: (list: BrowseList) => Promise<BrowseItem[]>) => {
     if (!list || isComplete || isLoading) return;
@@ -203,6 +229,7 @@ function LevelView(props: {
         key="open"
         title={item.hint === "action_list" ? "Show Options" : "Open"}
         icon={item.hint === "action_list" ? Icon.CircleEllipsis : Icon.ArrowRight}
+        onPop={() => setReturns((count) => count + 1)}
         target={
           <LevelView
             shared={shared}
@@ -267,7 +294,7 @@ function LevelView(props: {
           subtitle={item.subtitle ?? undefined}
           accessories={hasNoAlbums ? [{ text: "No albums in your library" }] : undefined}
           icon={iconFor(
-            hasPlaylists ? { ...item, image_key: item.image_key ?? covers.get(playlistId(item)) } : item,
+            { ...item, image_key: item.image_key ?? covers.get(itemId(item)) },
             list,
             shared!.imageUrl,
             inService,

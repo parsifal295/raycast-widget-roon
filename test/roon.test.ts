@@ -5,7 +5,8 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { type BrowseApi, type BrowseItem, BrowseSession, filterItems, playAction, playlistCovers } from "../src/browse.ts";
+import { type BrowseApi, type BrowseItem, type BrowseList, BrowseSession, filterItems, playAction, playlistCovers } from "../src/browse.ts";
+import { findCovers, libraryPictures } from "../src/covers.ts";
 import {
   applyQueue,
   checkVolume,
@@ -192,6 +193,75 @@ test("gives a playlist the cover of its first track that has one", async () => {
     () => false,
   );
   assert.deepEqual([...covers], [["Jazz\nTracks", "blue"]]);
+});
+
+test("finds pictures for composers and works, and stops once the user opens something", async () => {
+  const row = (title: string, subtitle: string | null, image_key: string | null = null, hint = "list") => ({
+    title,
+    subtitle,
+    image_key,
+    hint,
+    item_key: title,
+  });
+  const tree: Record<string, BrowseItem[]> = {
+    browse: [row("Library", null)],
+    Library: [row("Artists", null), row("Albums", null)],
+    Artists: [row("Bolling", "1 Album", "face")],
+    Albums: [row("Suite", "Ma", "sleeve")],
+    search: [row("Bolling", "2 Compositions"), row("Artists", "1 Result")],
+    Bolling: [row("Play Composer", null, null, "action_list"), row("Trio", "Bolling"), row("Waltz", "Bolling")],
+    Trio: [row("Play Work", null, null, "action_list"), row("On Suite by Ma", "Ma", null, "action_list")],
+    Waltz: [row("On Suite by Ma", "Ma", null, "action_list")],
+  };
+  const paths = new Map<string, string[]>();
+  const listAt = (path: string[], level = path.length - 1) => {
+    const title = path[level];
+    const subtitle = title === "Bolling" ? "2 Compositions" : null;
+    return { title: title === "search" ? "Search" : title, subtitle, level, count: tree[title].length };
+  };
+  const api: BrowseApi = {
+    browse: async ({ hierarchy, multi_session_key, pop_all, pop_levels, item_key }) => {
+      const id = hierarchy + multi_session_key;
+      let path = pop_all ? [hierarchy] : paths.get(id)!;
+      if (pop_levels) path = path.slice(0, -pop_levels);
+      if (item_key) path = [...path, item_key];
+      paths.set(id, path);
+      return { action: "list", list: listAt(path) };
+    },
+    load: async ({ hierarchy, multi_session_key, level }) => {
+      const list = listAt(paths.get(hierarchy + multi_session_key)!, level);
+      return { items: tree[list.title === "Search" ? "search" : list.title], offset: 0, list };
+    },
+  };
+  const library = () => libraryPictures(api);
+  const session = new BrowseSession(api, "search");
+  const find = async (level: { list?: BrowseList; items: BrowseItem[] }) => {
+    let covers = new Map<string, string>();
+    await findCovers(
+      api,
+      session,
+      { list: level.list!, items: level.items },
+      library,
+      (next) => (covers = next),
+      () => false,
+    );
+    return [...covers];
+  };
+  const found = await session.root("bolling");
+  assert.deepEqual(await find(found), [["Bolling\n2 Compositions", "face"]]);
+  const works = await session.open(found.items[0], 0);
+  assert.deepEqual(await find(works), [
+    ["Trio\nBolling", "sleeve"],
+    ["Waltz\nBolling", "sleeve"],
+  ]);
+  const recordings = await session.open(works.items[1], 1);
+  assert.deepEqual(await find(recordings), [["On Suite by Ma\nMa", "sleeve"]]);
+
+  await session.open(found.items[0], 0);
+  const interrupted = find(works);
+  const opened = session.open(works.items[1], 1);
+  assert.deepEqual(await interrupted, []);
+  assert.equal((await opened).list?.title, "Trio");
 });
 
 test("shows names instead of Roon's link codes", async () => {

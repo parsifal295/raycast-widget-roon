@@ -1,5 +1,6 @@
 import { Icon, Image } from "@raycast/api";
 import type { BrowseItem, BrowseList } from "./browse";
+import { isComposer, listsWorks } from "./covers";
 
 export const ACTION_ICONS: Record<string, Icon> = {
   "Add Next": Icon.ArrowRightCircle,
@@ -47,9 +48,12 @@ export function iconFor(
   inService = false,
 ): Image.ImageLike {
   const parent = list?.title.toLowerCase() ?? "";
-  const category = CATEGORY_ICONS.get(parent);
+  const category = isComposer(item)
+    ? Icon.Person
+    : (CATEGORY_ICONS.get(parent) ?? (list && listsWorks(list) ? Icon.Book : undefined));
   if (item.image_key) {
-    return cover(imageUrl(item.image_key), category, PEOPLE.includes(parent) ? Image.Mask.Circle : undefined);
+    const isPerson = PEOPLE.includes(parent) || isComposer(item);
+    return cover(imageUrl(item.image_key), category, isPerson ? Image.Mask.Circle : undefined);
   }
   if (/^Play (Album|Artist|Composer|Playlist|Genre|Work)$/.test(item.title)) return Icon.Play;
   if (item.hint === "action") return ACTION_ICONS[item.title] ?? category ?? Icon.Play;

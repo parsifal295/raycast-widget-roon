@@ -12,17 +12,33 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 
 ![The Roon widget under the Raycast search bar, showing the title, movement, artists and album in full](media/widget.png)
 
-| Now Playing | Menu Bar Player |
+| Now Playing | Its controls under `⌘K` |
 |---|---|
-| ![Now Playing with cover, title, artists, album and zone](media/now-playing.png) | ![The menu bar player with its Up Next submenu open](media/menu-bar.png) |
+| ![Now Playing with cover, title, artists, album and zone](media/now-playing.png) | ![The actions of Now Playing: Play, Next Track, Previous Track, Forward 15 Seconds, Back 15 Seconds and Turn on Shuffle](media/now-playing-actions.png) |
+
+| Menu Bar Player | Single commands |
+|---|---|
+| ![The menu bar player with its Up Next submenu open](media/menu-bar.png) | ![The Roon commands in the Raycast search, with a field for the level next to Set Volume](media/commands.png) |
 
 | Search Roon | Albums and actions |
 |---|---|
 | ![Search results for Miles Davis, grouped by artists, albums, composers, tracks and works](media/search.png) | ![A list of Miles Davis albums with the actions Open, Play Now, Play Next, Add to Queue and Start Radio](media/albums.png) |
 
+| Browse Library | Genres |
+|---|---|
+| ![Browse Library with Library, Playlists, My Live Radio, Genres and Qobuz](media/library.png) | ![Genres with the number of artists and albums in each](media/genres.png) |
+
+| Artists | An artist |
+|---|---|
+| ![The artists in the library with their photos and number of albums](media/artists.png) | ![The albums of Alice Sara Ott with Play Artist on top](media/artist.png) |
+
+| An album | A playlist |
+|---|---|
+| ![The tracks of Kind of Blue with Play Album on top](media/album.png) | ![The tracks of a jazz playlist with covers and artists](media/playlist.png) |
+
 | Show Queue | Select Zone |
 |---|---|
-| ![The queue with covers, artists and track lengths](media/queue.png) | ![The list of zones with their current track, state and volume](media/zones.png) |
+| ![The queue with covers, artists and track lengths](media/queue.png) | ![The list of zones with their current track, state and volume, and the actions Use This Zone and Move Music Here](media/zones.png) |
 
 ## Commands
 

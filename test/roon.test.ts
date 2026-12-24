@@ -194,6 +194,26 @@ test("hides the whole library that Roon lists for an artist without albums", asy
   assert.equal((await open("4 Albums")).items.length, 2);
 });
 
+test("leaves out Roon's settings and its entry for an empty list", async () => {
+  const answer = (items: BrowseItem[]): BrowseApi => {
+    const list = { title: "List", count: items.length, level: 0 };
+    return { browse: async () => ({ action: "list", list }), load: async () => ({ items, offset: 0, list }) };
+  };
+  const menu = answer([
+    { title: "Library", hint: "list", item_key: "1" },
+    { title: "Settings", hint: "list", item_key: "2" },
+  ]);
+  const root = await new BrowseSession(menu, "browse").root();
+  assert.deepEqual([root.items.map((item) => item.title), "list" in root && root.list?.count], [["Library"], 1]);
+  // Elsewhere it is an ordinary title.
+  assert.equal((await new BrowseSession(menu, "playlists").root()).items.length, 2);
+
+  const nothing = answer([{ title: "No Results", hint: null, item_key: "1" }]);
+  assert.deepEqual((await new BrowseSession(nothing, "internet_radio").root()).items, []);
+  const track = answer([{ title: "No Results", hint: "action_list", item_key: "1" }]);
+  assert.equal((await new BrowseSession(track, "search").root("no results")).items.length, 1);
+});
+
 test("filters by words, ignoring accents, with title starts first", () => {
   const items = ["Elisabeth", "Dvořák", "Lisa Batiashvili", "조성진"].map((title) => ({ title }));
   const find = (text: string) => filterItems(items, text).map((item) => item.title);

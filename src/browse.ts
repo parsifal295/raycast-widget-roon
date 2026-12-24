@@ -95,7 +95,12 @@ export class BrowseSession {
 
   // A request that is outdated by the time its turn comes is not sent.
   root(input?: string, isStale = () => false) {
-    return this.inTurn(async () => (isStale() ? { items: [] } : this.openWith({ pop_all: true, input })));
+    return this.inTurn(async () => {
+      if (isStale()) return { items: [] };
+      const opened = withoutNoResults(await this.openWith({ pop_all: true, input }));
+      // Roon's profile and display settings, which have nothing to play.
+      return this.hierarchy === "browse" ? without(opened, (item) => item.title === "Settings") : opened;
+    });
   }
 
   open(item: BrowseItem, from: number, input?: string) {
@@ -106,7 +111,7 @@ export class BrowseSession {
       for (let inner = onlyItem(opened.items); inner?.title === item.title; inner = onlyItem(opened.items)) {
         opened = await this.openWith({ item_key: inner.item_key ?? undefined });
       }
-      return withoutForeignAlbums(opened);
+      return withoutForeignAlbums(withoutNoResults(opened));
     });
   }
 
@@ -148,8 +153,21 @@ export class BrowseSession {
   }
 }
 
+type Opened = { list?: BrowseList; items: BrowseItem[] };
+
+function without<T extends Opened>(opened: T, isUnwanted: (item: BrowseItem) => boolean): T {
+  const items = opened.items.filter((item) => !isUnwanted(item));
+  const removed = opened.items.length - items.length;
+  if (!removed) return opened;
+  return { ...opened, items, list: opened.list && { ...opened.list, count: opened.list.count - removed } };
+}
+
+// Roon answers with this entry when a list is empty. Real items have a hint.
+const withoutNoResults = <T extends Opened>(opened: T) =>
+  without(opened, (item) => item.title === "No Results" && !item.hint);
+
 // For an artist without albums in the library, Roon may list every album in the library instead.
-function withoutForeignAlbums<T extends { list?: BrowseList; items: BrowseItem[] }>(opened: T): T {
+function withoutForeignAlbums<T extends Opened>(opened: T): T {
   if (opened.list?.subtitle !== "0 Albums") return opened;
   const items = opened.items.filter((item) => item.hint !== "list");
   return { ...opened, items, list: { ...opened.list, count: items.length } };

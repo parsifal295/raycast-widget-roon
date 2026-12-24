@@ -27,9 +27,10 @@ function iconFor(item: BrowseItem, list: BrowseList | undefined, imageUrl: Roon[
   return list?.image_key ? imageUrl(list.image_key) : Icon.Music;
 }
 
-type BrowserProps = { hierarchy: Hierarchy; placeholder: string; initialText?: string };
+type Empty = { title: string; description: string };
+type BrowserProps = { hierarchy: Hierarchy; placeholder: string; initialText?: string; empty?: Empty };
 
-export function Browser({ hierarchy, placeholder, initialText }: BrowserProps) {
+export function Browser({ hierarchy, placeholder, initialText, empty }: BrowserProps) {
   const { roon, preferred, isLoading } = useRoon();
   const zone = useRef<Zone | undefined>(undefined);
   zone.current = roon && targetZone(roon.zones, preferred);
@@ -54,7 +55,13 @@ export function Browser({ hierarchy, placeholder, initialText }: BrowserProps) {
   return hierarchy === "search" ? (
     <Search shared={shared} isOffline={isOffline} placeholder={placeholder} initialText={initialText} />
   ) : (
-    <LevelView shared={shared} isOffline={isOffline} placeholder={placeholder} load={({ session }) => session.root()} />
+    <LevelView
+      shared={shared}
+      isOffline={isOffline}
+      placeholder={placeholder}
+      empty={empty}
+      load={({ session }) => session.root()}
+    />
   );
 }
 
@@ -86,11 +93,12 @@ function LevelView(props: {
   isTyping?: boolean;
   placeholder?: string;
   title?: string;
+  empty?: Empty;
   query?: string;
   onQuery?: (text: string) => void;
   load: (shared: Shared, isStale: () => boolean) => Promise<Level>;
 }) {
-  const { shared, isOffline, isTyping, placeholder, title, query, onQuery, load } = props;
+  const { shared, isOffline, isTyping, placeholder, title, empty, query, onQuery, load } = props;
   const [level, setLevel] = useState<Level>({ items: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState("");
@@ -178,13 +186,13 @@ function LevelView(props: {
     return item.hint === "action_list" ? [playNow, open] : [open, playNow];
   };
 
-  // Search has its own command, so entries that ask for text are left out. So is Roon's "No Results" entry,
-  // which also answers a search that has only just begun.
+  // Search has its own command, so entries that ask for text are left out.
   const found = filterItems(
     items.filter((item) => item.item_key && item.hint !== "header" && !item.input_prompt),
     filter,
   );
   const shown = found.slice(0, visible);
+  const isEmpty = !!list && !items.length && !isLoading;
   const hasNoAlbums = list?.subtitle === "0 Albums";
   return (
     <List
@@ -228,8 +236,11 @@ function LevelView(props: {
                 ? onQuery
                   ? "Searching"
                   : "Loading"
-                : "Nothing Found"
+                : isEmpty && empty
+                  ? empty.title
+                  : "Nothing Found"
           }
+          description={isEmpty ? empty?.description : undefined}
         />
       )}
     </List>
